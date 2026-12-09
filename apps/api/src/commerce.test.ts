@@ -87,6 +87,19 @@ describe('Boutiques, produits, commandes', () => {
     assert.equal((await call('GET', `/products/${id}`)).status, 404);
   });
 
+  it('favoris : liés au compte, fusionnés, sans doublon, produits inconnus ignorés', async () => {
+    assert.equal((await call('GET', '/me/favorites')).status, 401);
+    const c = await user();
+    const first = (await db.query<{ id: string | number }>('SELECT id FROM products ORDER BY id LIMIT 2')).map((r) => Number(r.id));
+    assert.deepEqual((await call('GET', '/me/favorites', { cookie: c })).json.ids, []);
+    const r = await call('POST', '/me/favorites', { cookie: c, body: { ids: [first[0], first[0], 999999999] } });
+    assert.deepEqual(r.json.ids, [first[0]]);
+    assert.deepEqual((await call('POST', '/me/favorites', { cookie: c, body: { ids: [first[1]] } })).json.ids.sort(), [...first].sort());
+    assert.equal((await call('DELETE', `/me/favorites/${first[0]}`, { cookie: c })).status, 200);
+    assert.deepEqual((await call('GET', '/me/favorites', { cookie: c })).json.ids, [first[1]]);
+    const other = await user();
+    assert.deepEqual((await call('GET', '/me/favorites', { cookie: other })).json.ids, []);
+  });
   it('commande : refusée sans connexion', async () => {
     assert.equal((await call('POST', '/orders', { body: { items: [{ id: 1, quantity: 1 }], ...SHIP } })).status, 401);
   });

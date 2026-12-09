@@ -1,6 +1,6 @@
 # Mwinda Market
 
-Place de marché multi-vendeurs panafricaine, lancée en RDC. Monorepo **pnpm**, TypeScript strict.
+Place de marché multi-boutiques panafricaine, lancée en RDC. Monorepo **pnpm**, TypeScript strict.
 
 ## Structure
 
@@ -45,7 +45,7 @@ Le site relaie `/api/*` vers l'API (variable `API_URL`), si bien que navigateur 
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Connexion Google | non |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID` | WhatsApp (alertes vendeurs, vérification) | non |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | SMS de vérification | non |
-| `BLOB_READ_WRITE_TOKEN` | Stockage des photos (Vercel Blob) | non, stockage en base sinon |
+| `BLOB_READ_WRITE_TOKEN` | Stockage externe des photos (Vercel Blob) | non, photos en base (par défaut) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Notifications push | non |
 
 Une fonction dont l'identifiant manque reste simplement désactivée. Procédure d'obtention : `docs/GUIDE-IDENTIFIANTS.md`.
@@ -56,7 +56,7 @@ Les migrations sont des fichiers SQL numérotés dans `apps/api/migrations/NNNN_
 
 ## Déploiement
 
-Deux projets Vercel, déployés automatiquement depuis la branche `main` : le site (`apps/web`) et l'API (`apps/api`, voir `apps/api/DEPLOY.md`).
+Hébergement **Hostinger** (Node.js), déployé automatiquement à chaque push sur `main` : le site (`mwindamarket.com`, script `build:web`) et l'API (script `build:api`, point d'entrée `apps/api/dist/server.js`, voir `apps/api/DEPLOY.md`). La base reste sur Neon.
 
 ## Commandes
 
@@ -71,7 +71,6 @@ Deux projets Vercel, déployés automatiquement depuis la branche `main` : le si
 ## Pas encore en place
 
 - **Paiements réels** : le Mobile Money est enregistré mais aucun argent ne circule (intégration Flexpaie et séquestre à faire).
-- Favoris liés au compte (ils sont aujourd'hui gardés sur l'appareil).
 
 ## Principes
 

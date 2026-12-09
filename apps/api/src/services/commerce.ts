@@ -121,6 +121,24 @@ export class CommerceService {
   }
 
   // ---------- Adresses ----------
+  /** Favoris du compte : identifiants de produits, du plus récent au plus ancien. */
+  async listFavorites(userId: string): Promise<number[]> {
+    const rows = await this.db.query<{ product_id: string | number }>('SELECT product_id FROM favorites WHERE user_id = $1 ORDER BY created_at DESC', [userId]);
+    return rows.map((r) => Number(r.product_id));
+  }
+
+  /** Ajoute des produits aux favoris (fusion avec ceux déjà enregistrés ; les identifiants inconnus sont ignorés). */
+  async addFavorites(userId: string, ids: number[]): Promise<number[]> {
+    for (const id of [...new Set(ids)].slice(0, 200)) {
+      await this.db.query('INSERT INTO favorites(user_id, product_id) SELECT $1, id FROM products WHERE id = $2 ON CONFLICT DO NOTHING', [userId, id]);
+    }
+    return this.listFavorites(userId);
+  }
+
+  async removeFavorite(userId: string, productId: number): Promise<void> {
+    await this.db.query('DELETE FROM favorites WHERE user_id = $1 AND product_id = $2', [userId, productId]);
+  }
+
   async listAddresses(userId: string) {
     const rows = await this.db.query<{ id: string; label: string; city: string; address: string; phone: string; is_default: boolean }>(
       'SELECT id, label, city, address, phone, is_default FROM customer_addresses WHERE user_id = $1 ORDER BY is_default DESC, created_at', [userId]);

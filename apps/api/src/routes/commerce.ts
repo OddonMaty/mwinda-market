@@ -66,6 +66,10 @@ export function commerceRoutes(r: FastifyInstance, { svc, translator, authentica
   const pre = { preHandler: authenticate };
   const user = (req: FastifyRequest) => req.auth!.user;
 
+  r.get('/me/favorites', pre, async (req) => ({ ids: await svc.listFavorites(user(req).id) }));
+  r.post('/me/favorites', pre, async (req) => ({ ids: await svc.addFavorites(user(req).id, parse(z.object({ ids: z.array(z.coerce.number().int().positive()).max(200) }), req.body).ids) }));
+  r.delete('/me/favorites/:id', pre, async (req) => { await svc.removeFavorite(user(req).id, parse(ConvId, req.params).id); return { ok: true }; });
+
   r.get('/me/addresses', pre, async (req) => ({ addresses: await svc.listAddresses(user(req).id) }));
   r.post('/me/addresses', pre, async (req) => { await svc.addAddress(user(req).id, parse(AddressBody, req.body)); return { ok: true }; });
   r.delete('/me/addresses/:id', pre, async (req) => { await svc.deleteAddress(user(req).id, parse(IdParam, req.params).id); return { ok: true }; });

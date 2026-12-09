@@ -14,7 +14,7 @@ import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 
 interface SessionRow { id: string; kind: string; createdAt: string; lastUsedAt: string; userAgent: string | null; ip: string | null; current: boolean }
 
-interface OrderRow { id: string; number: string; status: string; subtotalUsd: number; city: string; address: string; createdAt: string; canCancel: boolean; canConfirmReceipt: boolean; items: { name: string; unitPriceUsd: number; quantity: number; color: string; size: string; status: string; shop: string }[] }
+interface OrderRow { id: string; number: string; status: string; subtotalUsd: number; city: string; address: string; createdAt: string; canCancel: boolean; canConfirmReceipt: boolean; items: { image?: string | null; name: string; unitPriceUsd: number; quantity: number; color: string; size: string; status: string; shop: string }[] }
 const STATUS: Record<string, string> = { pending: 'En attente', confirmed: 'Confirmée', shipped: 'Expédiée', delivered: 'Livrée', cancelled: 'Annulée' };
 const TONE: Record<string, 'success' | 'warning' | 'danger' | 'default'> = { pending: 'warning', confirmed: 'default', shipped: 'default', delivered: 'success', cancelled: 'danger' };
 const day = (d: string) => new Date(d).toLocaleDateString(nowLocale(), { day: 'numeric', month: 'long', year: 'numeric' });
@@ -142,7 +142,7 @@ export function AccountArea() {
         <thead><tr><Th>Article</Th><Th className="hidden sm:table-cell">Boutique</Th><Th>Qté</Th><Th>Prix</Th><Th>État</Th></tr></thead>
         <tbody>
           {o.items.map((i, k) => (
-            <tr key={k}><Td>{i.name}{i.color ? ` — ${i.color}` : ''}{i.size ? ` — ${i.size}` : ''}</Td><Td className="hidden sm:table-cell">{i.shop}</Td><Td>{i.quantity}</Td><Td><Price usd={i.unitPriceUsd * i.quantity} /></Td><Td><Badge variant={TONE[i.status] ?? 'secondary'}>{STATUS[i.status] ?? i.status}</Badge></Td></tr>
+            <tr key={k}><Td><div className="flex items-center gap-3">{i.image ? <img src={i.image} alt="" loading="lazy" className="size-12 shrink-0 rounded-md border object-cover" /> : <span className="size-12 shrink-0 rounded-md border bg-muted" />}<span className="min-w-0">{i.name}{i.color ? ` — ${i.color}` : ''}{i.size ? ` — ${i.size}` : ''}</span></div></Td><Td className="hidden sm:table-cell">{i.shop}</Td><Td>{i.quantity}</Td><Td><Price usd={i.unitPriceUsd * i.quantity} /></Td><Td><Badge variant={TONE[i.status] ?? 'secondary'}>{STATUS[i.status] ?? i.status}</Badge></Td></tr>
           ))}
         </tbody>
       </Table>
