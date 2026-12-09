@@ -145,6 +145,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       },
     });
     if (!r.ok) return notify(errorMessage(r.data.code));
+    const mail = String(f.get('email') ?? '').trim();
+    if (f.get('newsletter') && mail) void api('/newsletter', { method: 'POST', body: { email: mail, locale: lang } });
     form.reset();
     setTab('signin');
     notify(f.get('email') ? 'Compte créé ! Connectez-vous. Vous pourrez vérifier votre compte plus tard (facultatif).' : 'Compte créé ! Connectez-vous avec votre numéro.');
@@ -158,28 +160,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         <div className="modal-overlay" onClick={() => setOpen(false)} />
         <div className="modal-content">
           <button type="button" className="modal-close" onClick={() => setOpen(false)}><i className="fas fa-times" /></button>
+          <div className="auth-head">
+            <img src="/images/brand/mwinda-h-light.png" alt="Mwinda Market" className="auth-logo" />
+            <h2>{tab === 'signin' ? t('Content de vous revoir') : t('Créer votre compte')}</h2>
+            <p>{tab === 'signin' ? t('Connectez-vous pour suivre vos commandes et vos favoris') : t("Rejoignez Mwinda Market en moins d'une minute")}</p>
+          </div>
           <div className="modal-tabs">
             <button type="button" className={`modal-tab${tab === 'signin' ? ' active' : ''}`} onClick={() => setTab('signin')}>{t('Connexion')}</button>
             <button type="button" className={`modal-tab${tab === 'register' ? ' active' : ''}`} onClick={() => setTab('register')}>{t('Inscription')}</button>
           </div>
-          <form id="signinForm" className={`form-content${tab === 'signin' ? ' active' : ''}`} onSubmit={onSignin}>
+          <form id="signinForm" className={`form-content auth-form${tab === 'signin' ? ' active' : ''}`} onSubmit={onSignin}>
             <div className="form-group"><label>{t('E-mail ou numéro de téléphone *')}</label><input type="text" name="identifier" placeholder={t('votre@email.com ou +243…')} autoComplete="username" required /></div>
-            <div className="form-group"><label>{t('Mot de passe *')}</label><input type="password" name="password" placeholder="••••••••" required /></div>
-            <button type="submit" className="btn btn-primary full-width">{t('Se connecter')}</button>
-            {googleOn && <GoogleButton next={redirect.current} />}
-            <div className="form-footer" style={{ marginTop: '1rem', marginBottom: 0 }}>
-              <Link href="/mot-de-passe-oublie" className="link-btn" onClick={() => setOpen(false)}>{t('Mot de passe oublié ?')}</Link>
-            </div>
+            <div className="form-group"><label>{t('Mot de passe')}<b className="req">*</b></label><PasswordField name="password" autoComplete="current-password" /></div>
+            <div className="auth-forgot"><Link href="/mot-de-passe-oublie" className="link-btn" onClick={() => setOpen(false)}>{t('Mot de passe oublié ?')}</Link></div>
+            <button type="submit" className="btn btn-primary full-width auth-submit">{t('Se connecter')}</button>
+            {googleOn && <><div className="auth-or"><span>{t('ou')}</span></div><GoogleButton next={redirect.current} /></>}
+            <p className="auth-switch">{t('Pas encore de compte ?')} <button type="button" className="link-btn" onClick={() => setTab('register')}>{t('Créer un compte')}</button></p>
           </form>
-          <form id="registerForm" className={`form-content${tab === 'register' ? ' active' : ''}`} onSubmit={onRegister}>
-            <div className="form-row"><input type="text" name="firstName" placeholder={t('Prénom *')} required /><input type="text" name="lastName" placeholder={t('Nom *')} required /></div>
-            <div className="form-group"><input type="tel" name="phone" placeholder={t('Téléphone avec indicatif (+243...) *')} required /></div>
-            <div className="form-group"><input type="email" name="email" placeholder={t('E-mail (facultatif)')} /></div>
-            <GeoFields label={false} />
-            <div className="form-group"><label>{t('Mot de passe *')}</label><input type="password" name="password" placeholder="••••••••" required minLength={8} /></div>
-            <label className="checkbox-label"><input type="checkbox" name="newsletter" /><span>{t("S'abonner à notre newsletter")}</span></label>
-            <button type="submit" className="btn btn-primary full-width">{t("S'inscrire")}</button>
-            {googleOn && <GoogleButton next={redirect.current} />}
+          <form id="registerForm" className={`form-content auth-form${tab === 'register' ? ' active' : ''}`} onSubmit={onRegister}>
+            <div className="auth-row">
+              <div className="form-group"><label>{t('Prénom')}<b className="req">*</b></label><input type="text" name="firstName" autoComplete="given-name" required /></div>
+              <div className="form-group"><label>{t('Nom')}<b className="req">*</b></label><input type="text" name="lastName" autoComplete="family-name" required /></div>
+            </div>
+            <div className="form-group"><label>{t('Téléphone')}<b className="req">*</b></label><input type="tel" name="phone" placeholder="+243 81 234 5678" autoComplete="tel" inputMode="tel" required /><small className="auth-hint">{t('Avec l\'indicatif du pays, par exemple +243 81 234 5678')}</small></div>
+            <div className="form-group"><label>{t('E-mail (facultatif)')}</label><input type="email" name="email" placeholder="vous@exemple.com" autoComplete="email" /><small className="auth-hint">{t('Pour recevoir vos confirmations de commande')}</small></div>
+            <div className="auth-geo"><GeoFields /></div>
+            <div className="form-group"><label>{t('Mot de passe')}<b className="req">*</b></label><PasswordField name="password" autoComplete="new-password" meter minLength={8} /></div>
+            <label className="auth-check"><input type="checkbox" name="terms" required /><span>{t("J'accepte les")} <Link href="/conditions" target="_blank">{t("conditions d'utilisation")}</Link> {t('et la')} <Link href="/confidentialite" target="_blank">{t('politique de confidentialité')}</Link></span></label>
+            <label className="auth-check"><input type="checkbox" name="newsletter" /><span>{t("S'abonner à notre newsletter")}</span></label>
+            <button type="submit" className="btn btn-primary full-width auth-submit">{t("S'inscrire")}</button>
+            {googleOn && <><div className="auth-or"><span>{t('ou')}</span></div><GoogleButton next={redirect.current} /></>}
+            <p className="auth-switch">{t('Vous avez déjà un compte ?')} <button type="button" className="link-btn" onClick={() => setTab('signin')}>{t('Se connecter')}</button></p>
           </form>
         </div>
       </div>
@@ -191,10 +202,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+
+/** Champ mot de passe avec bouton afficher / masquer et, à l'inscription, une jauge de robustesse. */
+function PasswordField({ name, autoComplete, meter = false, minLength }: { name: string; autoComplete: string; meter?: boolean; minLength?: number }) {
+  const t = useT();
+  const [show, setShow] = useState(false);
+  const [value, setValue] = useState('');
+  const score = (value.length >= 8 ? 1 : 0) + (/[a-z]/.test(value) && /[A-Z]/.test(value) ? 1 : 0) + (/\d/.test(value) ? 1 : 0) + (/[^A-Za-z0-9]/.test(value) || value.length >= 12 ? 1 : 0);
+  const level = value.length === 0 ? 0 : score <= 1 ? 1 : score <= 3 ? 2 : 3;
+  return (
+    <>
+      <div className="auth-pass">
+        <input type={show ? 'text' : 'password'} name={name} autoComplete={autoComplete} placeholder="••••••••" required minLength={minLength} value={meter ? value : undefined} onChange={meter ? (e) => setValue(e.target.value) : undefined} />
+        <button type="button" className="auth-eye" onClick={() => setShow((v) => !v)} aria-label={t(show ? 'Masquer le mot de passe' : 'Afficher le mot de passe')}><i className={`fas ${show ? 'fa-eye-slash' : 'fa-eye'}`} /></button>
+      </div>
+      {meter && (
+        <div className="auth-meter" aria-live="polite">
+          <span className={`auth-bars lv${level}`}><i /><i /><i /></span>
+          <small>{level === 0 ? t('8 caractères minimum') : t(level === 1 ? 'Faible' : level === 2 ? 'Moyen' : 'Fort')}</small>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** « Continuer avec Google » : la connexion se fait côté API puis revient sur la page demandée. */
 function GoogleButton({ next }: { next: string | null }) {
   return (
-    <a href={`/api/v1/auth/google/start${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="btn btn-outline full-width google-btn" style={{ marginTop: '0.75rem', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, textDecoration: 'none' }}>
+    <a href={`/api/v1/auth/google/start${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="btn btn-outline full-width google-btn auth-google">
       <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z" /><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" /><path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.100 0 24s.9 7.600 2.600 10.800l7.900-6.100z" /><path fill="#34A853" d="M24 48c6.500 0 11.900-2.100 15.900-5.800l-7.600-5.900c-2.100 1.400-4.900 2.300-8.300 2.300-6.300 0-11.600-4.100-13.500-9.800l-7.900 6.100C6.500 42.600 14.600 48 24 48z" /></svg>
       {useT()('Continuer avec Google')}
     </a>
