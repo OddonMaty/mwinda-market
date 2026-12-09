@@ -4,6 +4,7 @@ import { createPgDb } from './db/client.js';
 import { migrate } from './db/migrate.js';
 import { buildDeps } from './bootstrap.js';
 import { fileURLToPath } from 'node:url';
+import { copyRemoteImages } from './services/image-copy.js';
 
 async function main(): Promise<void> {
   const config = getConfig();
@@ -17,6 +18,8 @@ async function main(): Promise<void> {
       host: config.HOST,
     });
     app.log.info({ address }, `Server running at ${address}`);
+    // Rapatrie en base les photos restées sur un stockage externe (ne fait rien s'il n'y en a plus).
+    void copyRemoteImages(db).then((r) => { if (r.copied || r.failed) app.log.info(r, 'Photos rapatriées en base'); }).catch((e) => app.log.error(e, 'Rapatriement des photos impossible'));
   } catch (err) {
     app.log.error(err, 'Failed to start server');
     process.exit(1);
