@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage, useAuth } from './AuthProvider';
 import { useT } from './I18n';
@@ -15,9 +16,12 @@ function Card({ children }: { children: React.ReactNode }) {
 const muted = { marginBottom: '1.5rem', color: 'var(--text-muted)' } as const;
 
 export function VerifyEmail({ token }: { token?: string }) {
-  const { openLogin, refresh } = useAuth();
+  const { openLogin, refresh, user } = useAuth();
+  const router = useRouter();
   const [state, setState] = useState<'loading' | 'ok' | 'error'>(token ? 'loading' : 'error');
   const done = useRef(false);
+  // Déjà connecté sur cet appareil : direction l'accueil une fois l'adresse confirmée.
+  useEffect(() => { if (state === 'ok' && user) router.replace('/'); }, [state, user, router]);
   useEffect(() => {
     if (!token || done.current) return;
     done.current = true; // le jeton est à usage unique : un seul appel
@@ -26,8 +30,8 @@ export function VerifyEmail({ token }: { token?: string }) {
   return (
     <Card>
       {state === 'loading' && <p style={muted}>Vérification en cours…</p>}
-      {state === 'ok' && (<><p style={muted}>Votre adresse e-mail est confirmée. Vous pouvez vous connecter.</p><button type="button" className="btn btn-primary full-width" onClick={() => openLogin('signin')}>Se connecter</button></>)}
-      {state === 'error' && (<><p style={muted}>Ce lien est invalide ou a expiré. Connectez-vous pour recevoir un nouveau lien de confirmation.</p><button type="button" className="btn btn-primary full-width" onClick={() => openLogin('signin')}>Se connecter</button></>)}
+      {state === 'ok' && (<><p style={muted}>Votre adresse e-mail est confirmée. Vous pouvez vous connecter.</p><button type="button" className="btn btn-primary full-width" onClick={() => openLogin('signin', '/')}>Se connecter</button></>)}
+      {state === 'error' && (<><p style={muted}>Ce lien est invalide ou a expiré. Connectez-vous pour recevoir un nouveau lien de confirmation.</p><button type="button" className="btn btn-primary full-width" onClick={() => openLogin('signin', '/')}>Se connecter</button></>)}
     </Card>
   );
 }
@@ -54,7 +58,7 @@ export function ForgotPassword() {
     setStep('done');
   }
   if (step === 'mail') return <Card><p style={muted}>Si un compte existe pour cette adresse, un e-mail contenant un lien de réinitialisation vient d&apos;être envoyé (valable 1 heure).</p></Card>;
-  if (step === 'done') return <Card><p style={muted}>{t('Mot de passe modifié. Tous vos appareils ont été déconnectés.')}</p><button type="button" className="btn btn-primary full-width" onClick={() => openLogin('signin')}>{t('Se connecter')}</button></Card>;
+  if (step === 'done') return <Card><p style={muted}>{t('Mot de passe modifié. Tous vos appareils ont été déconnectés.')}</p><button type="button" className="btn btn-primary full-width" onClick={() => openLogin('signin', '/')}>{t('Se connecter')}</button></Card>;
   if (step === 'code') return (
     <Card>
       <p style={muted}>Si un compte correspond à ce numéro, un code à 6 chiffres vient d&apos;être envoyé par WhatsApp ou SMS (valable 10 minutes).</p>
@@ -86,7 +90,7 @@ export function ResetPassword({ token }: { token?: string }) {
     setDone(true);
   }
   if (!token) return <Card><p style={muted}>Lien invalide. <Link href="/mot-de-passe-oublie">Demander un nouveau lien</Link></p></Card>;
-  if (done) return <Card><p style={muted}>Mot de passe modifié. Tous vos appareils ont été déconnectés.</p><button type="button" className="btn btn-primary full-width" onClick={() => openLogin('signin')}>Se connecter</button></Card>;
+  if (done) return <Card><p style={muted}>Mot de passe modifié. Tous vos appareils ont été déconnectés.</p><button type="button" className="btn btn-primary full-width" onClick={() => openLogin('signin', '/')}>Se connecter</button></Card>;
   return (
     <Card>
       <form onSubmit={submit}>

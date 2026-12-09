@@ -16,6 +16,6 @@ export function buildDeps(config: EnvConfig, db: Db): AppDeps {
     store: config.BLOB_READ_WRITE_TOKEN ? new VercelBlobStore(config.BLOB_READ_WRITE_TOKEN) : undefined,
     google: config.GOOGLE_CLIENT_ID && config.GOOGLE_CLIENT_SECRET ? new GoogleClient(config.GOOGLE_CLIENT_ID, config.GOOGLE_CLIENT_SECRET, `${publicUrl(config)}/api/v1/auth/google/callback`) : undefined,
     messenger: new ChannelMessenger({ whatsappToken: config.WHATSAPP_TOKEN, whatsappPhoneId: config.WHATSAPP_PHONE_ID, twilioSid: config.TWILIO_ACCOUNT_SID, twilioToken: config.TWILIO_AUTH_TOKEN, twilioFrom: config.TWILIO_FROM }),
-    push: new WebPushSender(db, { publicKey: config.VAPID_PUBLIC_KEY, privateKey: config.VAPID_PRIVATE_KEY, subject: 'mailto:contact@mwindamarket.com' }),
+    push: new WebPushSender(db, { publicKey: config.VAPID_PUBLIC_KEY, privateKey: config.VAPID_PRIVATE_KEY, subject: 'mailto:info@mwindamarket.com' }),
   };
 }
