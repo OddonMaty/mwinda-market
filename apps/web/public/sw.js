@@ -1,4 +1,4 @@
-/* global self, clients, caches, fetch */
+/* global self */
 /* Service worker Mwinda Market : reçoit les notifications push (messages, commandes) et ouvre la bonne page au toucher. */
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
