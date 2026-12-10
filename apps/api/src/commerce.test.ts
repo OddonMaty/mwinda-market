@@ -325,6 +325,38 @@ describe('Boutiques, produits, commandes', () => {
     assert.equal(mine.status, 'delivered');
   });
 
+  it('argent : Mobile Money non payé bloqué, solde = encaissé ; commission du paiement à la livraison déduite', async () => {
+    const a = await admin();
+    const seller = await user();
+    await openShop({ cookie: seller, body: { name: 'Argent Shop' } });
+    await db.query("UPDATE shops SET status = 'active' WHERE name = 'Argent Shop'");
+    const pid = (await call('POST', '/seller/products', { cookie: seller, body: { ...PRODUCT, priceUsd: 100 } })).json.id as number;
+    const buyer = await user();
+    const mm = (await call('POST', '/orders', { cookie: buyer, body: { items: [{ id: pid, quantity: 1 }], ...SHIP, paymentMethod: 'mobile_money', paymentProvider: 'M-Pesa', paymentPhone: '+243907261113' } })).json.order.number as string;
+    // pas de confirmation, ni de livraison forcée, tant que le paiement n'est pas encaissé
+    assert.equal((await call('POST', `/seller/orders/${mm}/confirm`, { cookie: seller })).json.error?.code ?? (await call('POST', `/seller/orders/${mm}/confirm`, { cookie: seller })).json.code, 'payment_pending');
+    assert.equal((await call('PATCH', `/admin/orders/${mm}`, { cookie: a.cookie, body: { status: 'delivered' } })).status, 409);
+    assert.equal((await call('POST', `/admin/orders/${mm}/paid`, { cookie: a.cookie, body: { reference: 'x' } })).status, 400); // référence trop courte
+    assert.equal((await call('POST', `/admin/orders/${mm}/paid`, { cookie: seller, body: { reference: 'MP-0001' } })).status, 403);
+    assert.equal((await call('POST', `/admin/orders/${mm}/paid`, { cookie: a.cookie, body: { reference: 'MP-0001' } })).status, 200);
+    assert.equal((await call('POST', `/admin/orders/${mm}/paid`, { cookie: a.cookie, body: { reference: 'MP-0001' } })).status, 409); // déjà payée
+    assert.equal((await call('POST', `/seller/orders/${mm}/confirm`, { cookie: seller })).status, 200);
+    assert.equal((await call('POST', `/seller/orders/${mm}/ship`, { cookie: seller })).status, 200);
+    assert.equal((await call('POST', `/orders/${mm}/receive`, { cookie: buyer })).status, 200);
+    let w = (await call('GET', '/seller/wallet', { cookie: seller })).json;
+    assert.deepEqual([w.earnedUsd, w.availableUsd], [95, 95]);
+    // paiement à la livraison : la boutique a encaissé, la commission (5 $) est déduite des gains
+    const cod = (await call('POST', '/orders', { cookie: buyer, body: { items: [{ id: pid, quantity: 1 }], ...SHIP } })).json.order.number as string;
+    for (const act of ['confirm', 'ship']) assert.equal((await call('POST', `/seller/orders/${cod}/${act}`, { cookie: seller })).status, 200);
+    assert.equal((await call('POST', `/orders/${cod}/receive`, { cookie: buyer })).status, 200);
+    w = (await call('GET', '/seller/wallet', { cookie: seller })).json;
+    assert.deepEqual([w.earnedUsd, w.availableUsd], [90, 90]);
+    // un retrait payé sans référence est refusé
+    const wid = (await call('POST', '/seller/withdrawals', { cookie: seller, body: { amountUsd: 50, method: 'mobile_money', provider: 'M-Pesa', accountName: 'Test', accountNumber: '+243907261113' } })).json.id as string;
+    assert.equal((await call('POST', `/admin/withdrawals/${wid}/pay`, { cookie: a.cookie, body: {} })).status, 400);
+    assert.equal((await call('POST', `/admin/withdrawals/${wid}/pay`, { cookie: a.cookie, body: { reference: 'TRX-1' } })).status, 200);
+  });
+
   it('commande : l\'acheteur annule tant que le vendeur n\'a pas confirmé', async () => {
     const seller = await user();
     await openShop({ cookie: seller, body: { name: 'Annul Shop' } });

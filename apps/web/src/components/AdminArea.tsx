@@ -259,14 +259,16 @@ function Products({ notify, fail }: P) {
 
 function Orders({ notify, fail }: P) {
   const [q, setQ] = useState('');
-  const [rows, reload] = useAdminData<{ number: string; status: string; totalUsd: number; commissionUsd: number; createdAt: string; customer: string; email: string; city: string }>(`/admin/orders?q=${encodeURIComponent(q)}`, 'orders');
+  const [rows, reload] = useAdminData<{ number: string; status: string; totalUsd: number; commissionUsd: number; createdAt: string; customer: string; email: string; city: string; paymentMethod: string; paymentStatus: string }>(`/admin/orders?q=${encodeURIComponent(q)}`, 'orders');
   async function setStatus(number: string, status: string) { if (status === 'cancelled' && !window.confirm(trNow('Annuler cette commande pour tout le monde ?'))) return; const r = await api(`/admin/orders/${number}`, { method: 'PATCH', body: { status } }); if (!r.ok) return fail(r); notify('Commande mise à jour'); await reload(); }
+  async function markPaid(number: string) { const reference = window.prompt(trNow('Référence du paiement reçu (transaction Mobile Money) :')); if (!reference?.trim()) return; const r = await api(`/admin/orders/${number}/paid`, { method: 'POST', body: { reference: reference.trim() } }); if (!r.ok) return fail(r); notify('Paiement confirmé'); await reload(); }
   return (
     <>
       <Search value={q} onChange={setQ} />
-      <Table head={['N°', 'Date', 'Client', 'Ville', 'Total', 'Commission', 'État']} empty={rows?.length === 0}>
+      <Table head={['N°', 'Date', 'Client', 'Ville', 'Total', 'Commission', 'Paiement', 'État']} empty={rows?.length === 0}>
         {rows?.map((o) => (
           <tr key={o.number}><Td>{o.number}</Td><Td>{day(o.createdAt)}</Td><Td>{o.customer}<div className="text-xs text-muted-foreground">{o.email}</div></Td><Td>{o.city}</Td><Td>{formatUsd(o.totalUsd)}</Td><Td>{formatUsd(o.commissionUsd)}</Td>
+            <Td>{o.paymentMethod === 'cod' ? <span className="text-xs text-muted-foreground">À la livraison</span> : o.paymentStatus === 'paid' ? <Badge variant="success">Payé</Badge> : <Button type="button" variant="ghost" size="sm" disabled={o.status === 'cancelled'} onClick={() => void markPaid(o.number)}>Marquer payé</Button>}</Td>
             <Td><Select className="h-9 min-w-[8rem]" value={o.status} onChange={(e) => void setStatus(o.number, e.target.value)}>{Object.entries(STATUS).filter(([k]) => ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'].includes(k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Td></tr>
         ))}
       </Table>
@@ -348,9 +350,9 @@ function Requests({ notify, fail }: P) {
 function Withdrawals({ notify, fail }: P) {
   const [rows, reload] = useAdminData<{ id: string; shop: string; owner: string | null; amountUsd: number; method: string; provider: string; accountName: string; accountNumber: string; status: string; reference: string | null; reason: string | null; createdAt: string }>('/admin/withdrawals', 'withdrawals');
   async function pay(id: string) {
-    const reference = window.prompt(trNow('Référence du paiement effectué (transaction Mobile Money, virement…) — facultatif :'));
-    if (reference === null) return;
-    const r = await api(`/admin/withdrawals/${id}/pay`, { method: 'POST', body: { reference: reference.trim() || undefined } });
+    const reference = window.prompt(trNow('Référence du paiement effectué (transaction Mobile Money, virement…) :'));
+    if (!reference?.trim()) return;
+    const r = await api(`/admin/withdrawals/${id}/pay`, { method: 'POST', body: { reference: reference.trim() } });
     if (!r.ok) return fail(r);
     notify('Retrait marqué comme payé : la boutique est prévenue.'); await reload();
   }

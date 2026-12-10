@@ -73,6 +73,8 @@ describe('Notifications push et paiement', () => {
     const sellerOrders = (await call('GET', '/seller/orders', { cookie: seller.cookie })).json.orders;
     assert.match(sellerOrders[0].payment, /M-Pesa/);
     assert.match((await call('GET', '/orders', { cookie: buyer.cookie })).json.orders[0].payment, /Mobile Money/);
+    assert.equal((await call('POST', `/seller/orders/${ok.json.order.number}/confirm`, { cookie: seller.cookie })).status, 409); // paiement non encaissé
+    await db.query("UPDATE orders SET payment_status = 'paid', paid_at = now() WHERE number = $1", [ok.json.order.number]);
     await call('POST', `/seller/orders/${ok.json.order.number}/confirm`, { cookie: seller.cookie });
     assert.equal(push.sent.filter((p) => p.userId === buyer.id).length, 1);
     // paiement à la livraison par défaut

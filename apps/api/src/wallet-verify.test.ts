@@ -132,7 +132,8 @@ describe('Comptes sans e-mail, vérification facultative, retraits', () => {
     await db.query("UPDATE shops SET status = 'active' WHERE id = $1", [shop.id]);
     const pid = (await call('POST', '/seller/products', { cookie: seller.cookie, body: { name: 'Machine', description: 'Une machine.', priceUsd: 100, department: 'electronique', category: 'Audio', colors: [], sizes: [], inStock: true, images: [] } })).json.id as number;
     const buyer = await emailUser();
-    const num = (await call('POST', '/orders', { cookie: buyer.cookie, body: { items: [{ id: pid, quantity: 1 }], shippingPhone: '+243907261113', shippingCity: 'Bukavu', shippingAddress: 'Avenue du Lac' } })).json.order.number as string;
+    const num = (await call('POST', '/orders', { cookie: buyer.cookie, body: { items: [{ id: pid, quantity: 1 }], shippingPhone: '+243907261113', shippingCity: 'Bukavu', shippingAddress: 'Avenue du Lac', paymentMethod: 'mobile_money', paymentProvider: 'M-Pesa', paymentPhone: '+243812345678' } })).json.order.number as string;
+    await db.query("UPDATE orders SET payment_status = 'paid', paid_at = now() WHERE number = $1", [num]); // paiement encaissé
     const W = { amountUsd: 20, method: 'mobile_money', provider: 'M-Pesa', accountName: 'Mama Bora', accountNumber: '+243812345678' };
     assert.equal((await call('GET', '/seller/wallet', { cookie: seller.cookie })).json.availableUsd, 0);
     assert.equal((await call('POST', '/seller/withdrawals', { cookie: seller.cookie, body: W })).status, 409); // rien de livré
@@ -161,7 +162,7 @@ describe('Comptes sans e-mail, vérification facultative, retraits', () => {
     assert.equal(list.length, 2);
     assert.equal((await call('POST', `/admin/withdrawals/${r1.json.id}/reject`, { cookie: admin.cookie, body: {} })).status, 400); // motif obligatoire
     assert.equal((await call('POST', `/admin/withdrawals/${r1.json.id}/pay`, { cookie: admin.cookie, body: { reference: 'MP-123' } })).status, 200);
-    assert.equal((await call('POST', `/admin/withdrawals/${r1.json.id}/pay`, { cookie: admin.cookie, body: {} })).status, 404); // déjà traitée
+    assert.equal((await call('POST', `/admin/withdrawals/${r1.json.id}/pay`, { cookie: admin.cookie, body: { reference: 'MP-123' } })).status, 404); // déjà traitée
     assert.match(mailer.last(seller.email)!.subject, /payé/);
     assert.equal((await call('POST', `/admin/withdrawals/${r2.json.id}/reject`, { cookie: admin.cookie, body: { reason: 'Numéro incorrect' } })).status, 200);
     const w2 = (await call('GET', '/seller/wallet', { cookie: seller.cookie })).json;

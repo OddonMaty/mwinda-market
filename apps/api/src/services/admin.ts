@@ -322,6 +322,7 @@ export class AdminService extends PlatformService {
   /** Valide (le paiement a été fait hors plateforme, référence facultative) ou refuse (motif obligatoire) une demande en attente. */
   async decideWithdrawal(actor: string, id: string, b: { approve: boolean; reference?: string; reason?: string }) {
     if (!b.approve && !b.reason?.trim()) throw new AppError(400, 'validation_error', 'Indiquez le motif du refus.');
+    if (b.approve && !b.reference?.trim()) throw new AppError(400, 'validation_error', 'Indiquez la référence du paiement effectué.');
     const r = await this.db.query(
       "UPDATE withdrawals SET status = $2, reference = $3, reason = $4, decided_at = now(), decided_by = $5 WHERE id = $1 AND status = 'pending' RETURNING id",
       [id, b.approve ? 'paid' : 'rejected', b.approve ? (b.reference?.trim() || null) : null, b.approve ? null : b.reason!.trim(), actor]);
@@ -332,12 +333,12 @@ export class AdminService extends PlatformService {
 
   // ---------- Commandes ----------
   async orders(q?: string, status?: string) {
-    const rows = await this.db.query<{ number: string; status: string; subtotal_usd: string; created_at: Date; email: string; first_name: string; last_name: string; city: string; commission: string }>(
-      `SELECT o.number, o.status, o.subtotal_usd, o.created_at, u.email, u.first_name, u.last_name, o.shipping_city AS city,
+    const rows = await this.db.query<{ number: string; status: string; subtotal_usd: string; created_at: Date; email: string; first_name: string; last_name: string; city: string; commission: string; payment_method: string; payment_status: string }>(
+      `SELECT o.number, o.status, o.payment_method, o.payment_status, o.subtotal_usd, o.created_at, u.email, u.first_name, u.last_name, o.shipping_city AS city,
               (SELECT COALESCE(SUM(unit_price_usd * quantity * commission_bps / 10000.0),0) FROM order_items WHERE order_id = o.id) AS commission
          FROM orders o JOIN users u ON u.id = o.user_id
         WHERE (o.number ILIKE $1 OR u.email ILIKE $1) AND ($2::text IS NULL OR o.status = $2) ORDER BY o.created_at DESC LIMIT 200`, [like(q), status ?? null]);
-    return rows.map((o) => ({ number: o.number, status: o.status, totalUsd: Number(o.subtotal_usd), commissionUsd: round2(Number(o.commission)), createdAt: o.created_at, customer: `${o.first_name} ${o.last_name}`, email: o.email, city: o.city }));
+    return rows.map((o) => ({ number: o.number, status: o.status, totalUsd: Number(o.subtotal_usd), commissionUsd: round2(Number(o.commission)), createdAt: o.created_at, customer: `${o.first_name} ${o.last_name}`, email: o.email, city: o.city, paymentMethod: o.payment_method, paymentStatus: o.payment_status }));
   }
 
   /** Intervention de l'administration : force toutes les lignes non terminées vers l'état voulu. */
@@ -345,11 +346,20 @@ export class AdminService extends PlatformService {
     const o = (await this.db.query<{ id: string }>('SELECT id FROM orders WHERE number = $1', [number]))[0];
     if (!o) throw new AppError(404, 'not_found', 'Commande introuvable.');
     await this.db.transaction(async (t) => {
+      if (status !== 'cancelled' && status !== 'pending') await this.commerce.requirePaid(t, o.id); // pas de livraison « forcée » sans argent encaissé
       await t.query("UPDATE order_items SET status = $2 WHERE order_id = $1 AND status NOT IN ('cancelled', 'delivered')", [o.id, status]);
       await this.commerce.syncOrderStatus(t, o.id);
     });
     await this.notify?.orderStatus(o.id, status);
     await this.audit(actor, 'order.status', 'order', number, { status });
+  }
+
+  /** Confirmation manuelle d'un paiement Mobile Money (en attendant le webhook de l'agrégateur) : référence obligatoire, journalisée. */
+  async markOrderPaid(actor: string, number: string, reference: string) {
+    const r = await this.db.query<{ id: string }>(
+      "UPDATE orders SET payment_status = 'paid', paid_at = now(), payment_ref = $2 WHERE number = $1 AND payment_method = 'mobile_money' AND payment_status = 'unpaid' AND status <> 'cancelled' RETURNING id", [number, reference]);
+    if (!r[0]) throw new AppError(409, 'invalid_transition', 'Commande introuvable, déjà payée, annulée ou payable à la livraison.');
+    await this.audit(actor, 'order.paid', 'order', number, { reference });
   }
 
   // ---------- Plans ----------

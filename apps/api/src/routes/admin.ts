@@ -89,6 +89,11 @@ export function adminRoutes(r: FastifyInstance, { svc, authenticate, parse }: Ct
     return ok;
   });
 
+  r.post('/admin/orders/:number/paid', guard('finance'), async (req) => {
+    await svc.markOrderPaid(me(req), parse(z.object({ number: z.string().regex(/^STM-[0-9]{1,12}$/) }), req.params).number, parse(z.object({ reference: z.string().trim().min(3).max(100) }), req.body).reference);
+    return ok;
+  });
+
   r.get('/admin/plans', guard('finance'), async () => ({ plans: await svc.plans() }));
   r.put('/admin/plans/:code', guard(), async (req) => { await svc.savePlan(me(req), parse(z.object({ code: z.string().regex(/^[a-z][a-z0-9-]{1,19}$/) }), req.params).code, parse(PlanBody, req.body)); return ok; });
   r.get('/admin/plan-requests', guard('finance'), async () => ({ requests: await svc.planRequests() }));

@@ -234,6 +234,7 @@ export class CommerceService {
     if (!o) throw new AppError(404, 'not_found', 'Commande introuvable.');
     const [from, to] = action === 'cancel' ? ['pending', 'cancelled'] : ['shipped', 'delivered'];
     return this.db.transaction(async (t) => {
+      if (action === 'receive') await this.requirePaid(t, o.id);
       const r = await t.query<{ shop_id: string }>('UPDATE order_items SET status = $3 WHERE order_id = $1 AND status = $2 RETURNING shop_id', [o.id, from, to]);
       if (!r[0]) throw new AppError(409, 'invalid_transition', action === 'cancel' ? 'Cette commande ne peut plus être annulée.' : 'Aucun colis à confirmer.');
       for (const shopId of new Set(r.map((x) => x.shop_id))) {
@@ -491,6 +492,7 @@ export class CommerceService {
     const from = to === 'confirmed' ? ['pending'] : to === 'shipped' ? ['confirmed'] : ['pending', 'confirmed'];
     if (!o) throw new AppError(404, 'not_found', 'Commande introuvable.');
     const done = await this.db.transaction(async (t) => {
+      if (to !== 'cancelled') await this.requirePaid(t, o.id);
       const r = await t.query('UPDATE order_items SET status = $4 WHERE order_id = $1 AND shop_id = $2 AND status = ANY($3::text[]) RETURNING id', [o.id, s.id, from, to]);
       if (!r[0]) throw new AppError(409, 'invalid_transition', 'Cette action n’est pas possible dans l’état actuel de la commande.');
       const origin = (await t.query<{ city: string | null }>('SELECT c.name AS city FROM shops sh LEFT JOIN cities c ON c.id = sh.city_id WHERE sh.id = $1', [s.id]))[0]?.city ?? null;
@@ -520,13 +522,26 @@ export class CommerceService {
   // ---------- Gains et retraits ----------
   static readonly MIN_WITHDRAWAL_USD = 10;
 
+  /**
+   * Gains retirables = ventes livrées dont la plateforme a encaissé l'argent (Mobile Money payé), nettes de commission.
+   * Paiement à la livraison : la boutique a gardé l'argent, la commission est une dette déduite de ses gains.
+   */
   private async balance(db: Db, shopId: string) {
-    const r = (await db.query<{ net: string; pending: string; paid: string }>(
-      `SELECT (SELECT COALESCE(SUM(unit_price_usd * quantity * (10000 - commission_bps) / 10000.0),0) FROM order_items WHERE shop_id = $1 AND status = 'delivered') AS net,
+    const r = (await db.query<{ net: string; debt: string; pending: string; paid: string }>(
+      `SELECT (SELECT COALESCE(SUM(i.unit_price_usd * i.quantity * (10000 - i.commission_bps) / 10000.0),0) FROM order_items i JOIN orders o ON o.id = i.order_id
+                WHERE i.shop_id = $1 AND i.status = 'delivered' AND o.payment_method = 'mobile_money' AND o.payment_status = 'paid') AS net,
+              (SELECT COALESCE(SUM(i.unit_price_usd * i.quantity * i.commission_bps / 10000.0),0) FROM order_items i JOIN orders o ON o.id = i.order_id
+                WHERE i.shop_id = $1 AND i.status = 'delivered' AND o.payment_method = 'cod') AS debt,
               (SELECT COALESCE(SUM(amount_usd),0) FROM withdrawals WHERE shop_id = $1 AND status = 'pending') AS pending,
               (SELECT COALESCE(SUM(amount_usd),0) FROM withdrawals WHERE shop_id = $1 AND status = 'paid') AS paid`, [shopId]))[0]!;
-    const net = round2(Number(r.net)), pending = round2(Number(r.pending)), paid = round2(Number(r.paid));
-    return { earnedUsd: net, pendingUsd: pending, paidUsd: paid, availableUsd: round2(net - pending - paid) };
+    const earned = round2(Number(r.net) - Number(r.debt)), pending = round2(Number(r.pending)), paid = round2(Number(r.paid));
+    return { earnedUsd: earned, pendingUsd: pending, paidUsd: paid, availableUsd: round2(earned - pending - paid) };
+  }
+
+  /** Une commande Mobile Money non payée ne peut ni être confirmée, ni expédiée, ni livrée. */
+  async requirePaid(db: Db, orderId: string) {
+    const o = (await db.query<{ payment_method: string; payment_status: string }>('SELECT payment_method, payment_status FROM orders WHERE id = $1', [orderId]))[0];
+    if (o && o.payment_method === 'mobile_money' && o.payment_status !== 'paid') throw new AppError(409, 'payment_pending', 'Le paiement du client n’est pas encore confirmé.');
   }
 
   async wallet(userId: string) {
