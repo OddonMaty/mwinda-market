@@ -202,8 +202,8 @@ export class CommerceService {
   }
 
   async listOrders(userId: string) {
-    const orders = await this.db.query<{ id: string; number: string; status: string; subtotal_usd: string; shipping_city: string; shipping_address: string; created_at: Date; payment_method: string; payment_provider: string | null }>(
-      'SELECT id, number, status, subtotal_usd, shipping_city, shipping_address, created_at, payment_method, payment_provider FROM orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100', [userId]);
+    const orders = await this.db.query<{ id: string; number: string; status: string; subtotal_usd: string; shipping_city: string; shipping_address: string; created_at: Date; payment_method: string; payment_provider: string | null; payment_status: string }>(
+      'SELECT id, number, status, subtotal_usd, shipping_city, shipping_address, created_at, payment_method, payment_provider, payment_status FROM orders WHERE user_id = $1 ORDER BY created_at DESC LIMIT 100', [userId]);
     const items = orders.length
       ? await this.db.query<{ order_id: string; product_id: string; name: string; unit_price_usd: string; quantity: number; color: string; size: string; image: string | null; status: string; shop: string }>(
           `SELECT i.order_id, i.product_id, i.name, i.unit_price_usd, i.quantity, i.color, i.size, i.image, i.status, s.name AS shop
@@ -212,7 +212,7 @@ export class CommerceService {
     return orders.map((o) => {
       const its = items.filter((i) => i.order_id === o.id);
       return {
-        id: o.id, number: o.number, status: o.status, subtotalUsd: Number(o.subtotal_usd), city: o.shipping_city, address: o.shipping_address, createdAt: o.created_at, payment: o.payment_method === 'mobile_money' ? `Mobile Money (${o.payment_provider})` : 'Paiement à la livraison',
+        id: o.id, number: o.number, status: o.status, subtotalUsd: Number(o.subtotal_usd), city: o.shipping_city, address: o.shipping_address, createdAt: o.created_at, payment: o.payment_method === 'mobile_money' ? `Mobile Money (${o.payment_provider})` : 'Paiement à la livraison', paymentStatus: o.payment_method === 'mobile_money' ? o.payment_status : 'cod',
         canCancel: its.some((i) => i.status === 'pending'), canConfirmReceipt: its.some((i) => i.status === 'shipped'),
         items: its.map((i) => ({ productId: Number(i.product_id), name: i.name, unitPriceUsd: Number(i.unit_price_usd), quantity: i.quantity, color: i.color, size: i.size, image: i.image, status: i.status, shop: i.shop })),
       };

@@ -268,7 +268,7 @@ function Orders({ notify, fail }: P) {
       <Table head={['N°', 'Date', 'Client', 'Ville', 'Total', 'Commission', 'Paiement', 'État']} empty={rows?.length === 0}>
         {rows?.map((o) => (
           <tr key={o.number}><Td>{o.number}</Td><Td>{day(o.createdAt)}</Td><Td>{o.customer}<div className="text-xs text-muted-foreground">{o.email}</div></Td><Td>{o.city}</Td><Td>{formatUsd(o.totalUsd)}</Td><Td>{formatUsd(o.commissionUsd)}</Td>
-            <Td>{o.paymentMethod === 'cod' ? <span className="text-xs text-muted-foreground">À la livraison</span> : o.paymentStatus === 'paid' ? <Badge variant="success">Payé</Badge> : <Button type="button" variant="ghost" size="sm" disabled={o.status === 'cancelled'} onClick={() => void markPaid(o.number)}>Marquer payé</Button>}</Td>
+            <Td>{o.paymentMethod === 'cod' ? <span className="text-xs text-muted-foreground">À la livraison</span> : o.paymentStatus === 'paid' ? (o.status === 'cancelled' ? <Badge variant="danger">À rembourser</Badge> : <Badge variant="success">Payé</Badge>) : <Button type="button" variant="ghost" size="sm" disabled={o.status === 'cancelled'} onClick={() => void markPaid(o.number)}>Marquer payé</Button>}</Td>
             <Td><Select className="h-9 min-w-[8rem]" value={o.status} onChange={(e) => void setStatus(o.number, e.target.value)}>{Object.entries(STATUS).filter(([k]) => ['pending', 'confirmed', 'shipped', 'delivered', 'cancelled'].includes(k)).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></Td></tr>
         ))}
       </Table>

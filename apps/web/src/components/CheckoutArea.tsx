@@ -61,13 +61,14 @@ export function CheckoutArea() {
     const paymentPhone = e164(pay.phone || user?.phone || ship.shippingPhone);
     if (pay.method === 'mobile_money' && paymentPhone.length < 8) return notify('Indiquez le numéro Mobile Money à débiter.');
     setBusy(true);
-    const r = await api<{ order: { number: string } }>('/orders', {
+    const r = await api<{ order: { number: string; checkoutUrl?: string | null } }>('/orders', {
       method: 'POST',
       body: { items: cart.items.map((i) => ({ id: i.id, quantity: i.quantity, color: i.color, size: i.size })), ...ship, paymentMethod: pay.method, ...(pay.method === 'mobile_money' ? { paymentProvider: pay.provider, paymentPhone } : {}) },
     });
     setBusy(false);
     if (!r.ok) return notify(errorMessage(r.data.code) === 'Une erreur est survenue. Réessayez.' ? (r.data.message ?? errorMessage(r.data.code)) : errorMessage(r.data.code));
     cart.clear();
+    if (r.data.order.checkoutUrl) return window.location.assign(r.data.order.checkoutUrl); // paiement Mobile Money : page sécurisée de l'agrégateur
     notify(`Commande ${r.data.order.number} envoyée à la boutique : elle doit l’accepter, vous serez notifié. Suivi dans « Mon compte ».`);
     router.push('/compte');
   }

@@ -2,6 +2,11 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { DEPARTMENT_SLUGS } from '@saotech/shared';
 import type { CommerceService } from '../services/commerce.js';
+import type { PaymentService } from '../services/payments.js';
+import { verifyWebhook } from '../services/saspay.js';
+import { AppError } from '../errors.js';
+
+const header = (req: FastifyRequest, name: string): string | undefined => { const v = req.headers[name]; return Array.isArray(v) ? v[0] : v; };
 import { TARGETS, type TranslateService } from '../services/translate.js';
 
 const phone = z.string().trim().regex(/^\+[1-9][0-9]{6,14}$/, 'phone_e164');
@@ -30,11 +35,11 @@ const IdParam = z.object({ id: z.string().regex(/^[0-9A-Za-z]{1,26}$/) });
 const ConvId = z.object({ id: z.coerce.number().int().positive() });
 
 type Parse = <T extends z.ZodTypeAny>(schema: T, data: unknown) => z.infer<T>;
-interface Ctx { svc: CommerceService; translator?: TranslateService; authenticate: (req: FastifyRequest) => Promise<void>; parse: Parse }
+interface Ctx { payments?: PaymentService; webhookSecret?: string; svc: CommerceService; translator?: TranslateService; authenticate: (req: FastifyRequest) => Promise<void>; parse: Parse }
 
 const TranslateBody = z.object({ lang: z.enum(TARGETS), texts: z.array(z.string().max(2000)).min(1).max(40) });
 
-export function commerceRoutes(r: FastifyInstance, { svc, translator, authenticate, parse }: Ctx): void {
+export function commerceRoutes(r: FastifyInstance, { svc, translator, authenticate, parse, payments, webhookSecret }: Ctx): void {
   r.get('/translate', { config: { rateLimit: { max: 20, timeWindow: '1 minute' } } }, async (req) => {
     const b = parse(z.object({ lang: z.enum(TARGETS), q: z.string().trim().min(1).max(300) }), req.query);
     return { translations: translator ? await translator.translate(b.lang, [b.q]) : [null] };
@@ -77,7 +82,30 @@ export function commerceRoutes(r: FastifyInstance, { svc, translator, authentica
   r.post('/orders', pre, async (req, reply) => {
     const b = parse(OrderBody, req.body);
     const order = await svc.placeOrder(user(req), b.items, b);
-    return reply.code(201).send({ order });
+    // Mobile Money : page de paiement hébergée. Si elle ne peut pas être créée, la commande existe et se repaie via /orders/:number/pay.
+    let checkoutUrl: string | null = null;
+    if (b.paymentMethod === 'mobile_money' && payments?.enabled) checkoutUrl = await payments.startCheckout(order.number, user(req).id).then((x) => x.checkoutUrl, () => null);
+    return reply.code(201).send({ order: { ...order, checkoutUrl } });
+  });
+  r.post('/orders/:number/pay', { ...pre, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
+    if (!payments) throw new AppError(503, 'payment_unavailable', 'Le paiement en ligne n’est pas encore disponible.');
+    return payments.startCheckout(parse(Number_, req.params).number, user(req).id);
+  });
+  /** État de paiement à jour (revérifié auprès de l'agrégateur) : appelé au retour de la page de paiement. */
+  r.get('/orders/:number/payment', { ...pre, config: { rateLimit: { max: 30, timeWindow: '1 minute' } } }, async (req) => {
+    if (!payments) throw new AppError(503, 'payment_unavailable', 'Le paiement en ligne n’est pas encore disponible.');
+    return payments.reconcileOrder(parse(Number_, req.params).number, user(req).id);
+  });
+  /** Webhook SaaSpay : signature vérifiée sur le corps brut ; l'événement ne sert que de déclencheur, le statut vient de l'API. */
+  r.register(async (w) => {
+    w.addContentTypeParser('application/json', { parseAs: 'buffer' }, (_req, body, done) => done(null, body));
+    w.post('/webhooks/saspay', { config: { rateLimit: { max: 120, timeWindow: '1 minute' } } }, async (req, reply) => {
+      const raw = req.body as Buffer;
+      if (!webhookSecret || !Buffer.isBuffer(raw) || !verifyWebhook(raw, header(req, 'x-webhook-signature'), header(req, 'x-webhook-timestamp'), webhookSecret)) throw new AppError(401, 'invalid_signature', 'Signature invalide.');
+      let event = ''; try { event = String((JSON.parse(raw.toString('utf8')) as { event?: unknown }).event ?? ''); } catch { throw new AppError(400, 'invalid_body', 'Corps invalide.'); }
+      if (event.startsWith('transaction.') && payments) await payments.reconcilePending();
+      return reply.code(200).send({ received: true });
+    });
   });
   r.get('/orders', pre, async (req) => ({ orders: await svc.listOrders(user(req).id) }));
   const Number_ = z.object({ number: z.string().regex(/^STM-[0-9]{1,12}$/) });

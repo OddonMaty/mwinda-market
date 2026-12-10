@@ -15,7 +15,7 @@ import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 
 interface SessionRow { id: string; kind: string; createdAt: string; lastUsedAt: string; userAgent: string | null; ip: string | null; current: boolean }
 
-interface OrderRow { id: string; number: string; status: string; subtotalUsd: number; city: string; address: string; createdAt: string; canCancel: boolean; canConfirmReceipt: boolean; items: { image?: string | null; name: string; unitPriceUsd: number; quantity: number; color: string; size: string; status: string; shop: string }[] }
+interface OrderRow { id: string; number: string; status: string; subtotalUsd: number; city: string; address: string; createdAt: string; canCancel: boolean; canConfirmReceipt: boolean; paymentStatus?: string; items: { image?: string | null; name: string; unitPriceUsd: number; quantity: number; color: string; size: string; status: string; shop: string }[] }
 const STATUS: Record<string, string> = { pending: 'En attente', confirmed: 'Confirmée', shipped: 'Expédiée', delivered: 'Livrée', cancelled: 'Annulée' };
 const TONE: Record<string, 'success' | 'warning' | 'danger' | 'default'> = { pending: 'warning', confirmed: 'default', shipped: 'default', delivered: 'success', cancelled: 'danger' };
 const day = (d: string) => new Date(d).toLocaleDateString(nowLocale(), { day: 'numeric', month: 'long', year: 'numeric' });
@@ -44,6 +44,29 @@ export function AccountArea() {
     return () => { live = false; clearInterval(t); };
   }, [user]);
   const loadOrders = useCallback(() => api<{ orders: OrderRow[] }>('/orders').then((r) => setOrders(r.ok ? r.data.orders : [])), []);
+  async function payNow(number: string) {
+    const r = await api<{ checkoutUrl: string }>(`/orders/${number}/pay`, { method: 'POST' });
+    if (!r.ok) return notify(r.data.message ?? errorMessage(r.data.code));
+    window.location.assign(r.data.checkoutUrl);
+  }
+  // Retour de la page de paiement : l'état est revérifié auprès de l'agrégateur (le webhook peut arriver quelques secondes plus tard).
+  useEffect(() => {
+    if (!user) return;
+    const number = new URLSearchParams(window.location.search).get('paiement');
+    if (!number || !/^STM-[0-9]{1,12}$/.test(number)) return;
+    window.history.replaceState(null, '', '/compte');
+    let live = true;
+    void (async () => {
+      for (let i = 0; i < 6 && live; i++) {
+        const r = await api<{ paymentStatus: string }>(`/orders/${number}/payment`);
+        if (r.ok && r.data.paymentStatus === 'paid') { notify('Paiement confirmé'); void loadOrders(); return; }
+        if (i === 0) notify('Paiement en attente de confirmation…');
+        await new Promise((res) => setTimeout(res, 4000));
+      }
+      void loadOrders();
+    })();
+    return () => { live = false; };
+  }, [user, notify, loadOrders]);
   async function orderAction(number: string, action: 'cancel' | 'receive') {
     if (action === 'cancel' && !window.confirm(trNow('Annuler cette commande ?'))) return;
     const r = await api(`/orders/${number}/${action}`, { method: 'POST' });
@@ -181,6 +204,7 @@ export function AccountArea() {
           <span className="text-sm">Total <b><Price usd={o.subtotalUsd} /></b></span>
           {o.status !== 'cancelled' && <Button asChild size="sm" variant="outline"><Link href={`/suivi?n=${o.number}`}><MapPin />Suivre</Link></Button>}
           {o.canConfirmReceipt && <Button size="sm" onClick={() => void orderAction(o.number, 'receive')}>J&apos;ai reçu ma commande</Button>}
+          {o.paymentStatus === 'unpaid' && o.status !== 'cancelled' && <Button size="sm" onClick={() => void payNow(o.number)}>Payer maintenant</Button>}
           {o.canCancel && <Button size="sm" variant="outline" onClick={() => void orderAction(o.number, 'cancel')}>Annuler</Button>}
         </div>
       </div>

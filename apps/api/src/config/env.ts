@@ -33,6 +33,13 @@ export const EnvSchema = z.object({
   /** Traduction automatique des contenus saisis (Google Cloud Translation). Sans clé : service public MyMemory (limité). */
   GOOGLE_TRANSLATE_API_KEY: z.string().optional(),
   TRANSLATE_EMAIL: z.string().default('contact@mwindamarket.com'),
+  /** SaaSpay (encaissement Mobile Money) : clé secrète sk_test_… / sk_live_… et secret de signature des webhooks. */
+  SASPAY_API_KEY: z.string().optional(),
+  SASPAY_WEBHOOK_SECRET: z.string().optional(),
+  /** Devise et pays présélectionnés à l'encaissement, et nombre d'unités de cette devise pour 1 $ (1 si USD). */
+  SASPAY_CURRENCY: z.string().length(3).default('USD'),
+  SASPAY_COUNTRY: z.string().length(2).optional(),
+  SASPAY_USD_RATE: z.coerce.number().positive().default(1),
   DATABASE_URL: z.string().min(1),
   API_SECRET: z.string().min(16, 'API_SECRET must be at least 16 characters long'),
 });

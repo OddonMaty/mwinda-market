@@ -16,6 +16,8 @@ import { commerceRoutes } from './commerce.js';
 import { TranslateService } from '../services/translate.js';
 import { adminRoutes, publicPlatformRoutes } from './admin.js';
 import { AdminService } from '../services/admin.js';
+import { Saspay } from '../services/saspay.js';
+import { PaymentService } from '../services/payments.js';
 
 export const SESSION_COOKIE = 'stm_session';
 
@@ -191,7 +193,9 @@ export async function authRoutes(app: FastifyInstance, deps: AuthDeps): Promise<
     });
     const commerce = new CommerceService(deps.db, deps.store, notify);
     const admin = new AdminService(deps.db, commerce, { mailer: deps.mailer, baseUrl: publicUrl(deps.config) }, notify);
-    commerceRoutes(r, { svc: commerce, translator: new TranslateService(deps.db, { GOOGLE_TRANSLATE_API_KEY: deps.config.GOOGLE_TRANSLATE_API_KEY, TRANSLATE_EMAIL: deps.config.TRANSLATE_EMAIL }, deps.fetch), authenticate, parse });
+    const c = deps.config;
+    const payments = new PaymentService(deps.db, new Saspay({ apiKey: c.SASPAY_API_KEY, webhookSecret: c.SASPAY_WEBHOOK_SECRET, currency: c.SASPAY_CURRENCY, country: c.SASPAY_COUNTRY, usdRate: c.SASPAY_USD_RATE }, deps.fetch), publicUrl(c));
+    commerceRoutes(r, { payments, webhookSecret: c.SASPAY_WEBHOOK_SECRET, svc: commerce, translator: new TranslateService(deps.db, { GOOGLE_TRANSLATE_API_KEY: deps.config.GOOGLE_TRANSLATE_API_KEY, TRANSLATE_EMAIL: deps.config.TRANSLATE_EMAIL }, deps.fetch), authenticate, parse });
     publicPlatformRoutes(r, admin, parse);
     adminRoutes(r, { svc: admin, authenticate, parse });
   }, { prefix: '/v1' });
