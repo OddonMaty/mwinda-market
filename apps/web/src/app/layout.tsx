@@ -16,6 +16,8 @@ export const metadata: Metadata = {
   description: DEFAULT_DESCRIPTION,
   metadataBase: new URL(SITE),
   applicationName: SITE_NAME,
+  // Vérification du domaine dans Meta Business.
+  other: { 'facebook-domain-verification': '5riav490h1eiociwjk7yuewnumbl43' },
   openGraph: { type: 'website', siteName: SITE_NAME, locale: 'fr_FR', title: 'Mwinda Market - La marketplace africaine', description: DEFAULT_DESCRIPTION, images: [{ url: OG_IMAGE, alt: SITE_NAME }] },
   twitter: { card: 'summary_large_image', title: 'Mwinda Market - La marketplace africaine', description: DEFAULT_DESCRIPTION, images: [OG_IMAGE] },
   manifest: '/manifest.webmanifest',
