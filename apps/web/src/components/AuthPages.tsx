@@ -100,3 +100,46 @@ export function ResetPassword({ token }: { token?: string }) {
     </Card>
   );
 }
+
+/** Page de confirmation d'une première inscription Google : le code reçu par e-mail crée le compte. Aucune autre page n'est visible pendant la transition. */
+export function GoogleCode() {
+  const t = useT();
+  const { notify } = useAuth();
+  const [email, setEmail] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    void api<{ email: string }>('/auth/google/pending').then((r) => {
+      if (r.ok) setEmail(r.data.email); else window.location.replace('/?google=erreur');
+    });
+  }, []);
+  async function submit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const code = String(new FormData(e.currentTarget).get('code') ?? '').replace(/\D/g, '');
+    setBusy(true);
+    const r = await api<{ dest?: string }>('/auth/google/confirm', { method: 'POST', body: { code } });
+    if (!r.ok) { setBusy(false); return notify(errorMessage(r.data.code)); }
+    const dest = r.data.dest;
+    window.location.assign(dest && dest.startsWith('/') && !dest.startsWith('//') ? dest : '/compte');
+  }
+  async function resend() {
+    const r = await api('/auth/google/resend', { method: 'POST' });
+    notify(r.ok ? 'Un nouveau code vous a été envoyé.' : errorMessage(r.data.code));
+  }
+  return (
+    <div style={{ minHeight: '100dvh', display: 'grid', placeItems: 'center', padding: 16, background: 'var(--bg, #fff)' }}>
+      <div style={{ width: '100%', maxWidth: 420, textAlign: 'center' }}>
+        <img src="/images/brand/mwinda-h-light.png" alt="Mwinda Market" style={{ height: 40, margin: '0 auto 20px' }} />
+        {email === null ? <p style={{ color: '#6b7280' }}>…</p> : (
+          <form className="auth-form active" onSubmit={submit} style={{ textAlign: 'left' }}>
+            <h1 style={{ fontSize: 22, textAlign: 'center', marginBottom: 6 }}>{t('Confirmez votre e-mail')}</h1>
+            <p style={{ textAlign: 'center', color: '#6b7280', marginBottom: 18 }}>{t('Nous avons envoyé un code à 6 chiffres à')} <b>{email}</b></p>
+            <div className="form-group"><label>{t('Code de confirmation')}<b className="req">*</b></label>
+              <input type="text" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="000000" style={{ letterSpacing: '0.4em', textAlign: 'center', fontSize: '1.4rem' }} required autoFocus /></div>
+            <button type="submit" className="btn btn-primary full-width auth-submit" disabled={busy}>{t('Confirmer')}</button>
+            <p className="auth-switch" style={{ textAlign: 'center' }}><button type="button" className="link-btn" onClick={() => void resend()}>{t('Renvoyer le code')}</button></p>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+}

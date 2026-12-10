@@ -114,7 +114,7 @@ export async function authRoutes(app: FastifyInstance, deps: AuthDeps): Promise<
         if ('pending' in res) {
           // Première inscription : aucun compte ni session tant que le code reçu par e-mail n'est pas saisi.
           reply.setCookie(GSIGNUP, res.pending.token, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 900 });
-          return reply.redirect('/?google=code', 302);
+          return reply.redirect('/connexion-google', 302);
         }
         setCookie(reply, res.session.token, res.session.expiresAt, res.session.admin);
         return reply.redirect(dest, 302);

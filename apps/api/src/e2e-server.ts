@@ -29,6 +29,11 @@ app.get('/__make-admin', async (req) => {
   await db.query("INSERT INTO admin_roles(user_id, role) SELECT id, 'superadmin' FROM users WHERE email = $1 ON CONFLICT DO NOTHING", [email]);
   return { ok: true };
 });
+app.get('/__null-profile', async (req) => {
+  const email = (req.query as { email?: string }).email ?? '';
+  await db.query('UPDATE users SET phone = NULL, country_code = NULL, city_id = NULL, email_verified_at = now() WHERE email = $1', [email]);
+  return { ok: true };
+});
 app.get('/__approve-shops', async () => { await db.query("UPDATE shops SET status = 'active' WHERE status = 'pending'"); return { ok: true }; });
 await app.listen({ port: config.PORT, host: '127.0.0.1' });
 console.log(`e2e api on ${config.PORT}`);

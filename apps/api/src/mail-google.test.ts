@@ -106,7 +106,7 @@ describe('E-mails et connexion Google', () => {
   it('Google : première inscription = code par e-mail, compte créé seulement après saisie du code', async () => {
     const r = await loginWithGoogle();
     assert.equal(r.status, 302);
-    assert.equal(r.res.headers.location, '/?google=code');
+    assert.equal(r.res.headers.location, '/connexion-google');
     assert.equal(r.cookies.find((c) => c.name === 'stm_session'), undefined);
     assert.equal((await db.query('SELECT 1 FROM users WHERE email = $1', ['new.google@example.com'])).length, 0);
     const pend = `stm_gsignup=${r.cookies.find((c) => c.name === 'stm_gsignup')!.value}`;

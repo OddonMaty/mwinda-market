@@ -78,8 +78,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [ready, setReady] = useState(false);
   const [open, setOpen] = useState(false);
-  const [tab, setTab] = useState<'signin' | 'register' | 'gcode'>('signin');
-  const [gEmail, setGEmail] = useState('');
+  const [tab, setTab] = useState<'signin' | 'register'>('signin');
   const [toasts, setToasts] = useState<{ id: number; text: string; out: boolean }[]>([]);
   const nextId = useRef(1);
   const redirect = useRef<string | null>(null);
@@ -108,17 +107,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const p = new URLSearchParams(window.location.search);
     const g = p.get('google');
     if (!g) return;
+    notify(g === 'annule' ? 'Connexion Google annulée.' : g === 'suspendu' ? 'Ce compte est suspendu.' : 'La connexion avec Google a échoué. Réessayez ou utilisez votre e-mail.');
     p.delete('google');
     window.history.replaceState(null, '', `${window.location.pathname}${p.size ? `?${p}` : ''}`);
-    if (g === 'code') {
-      // Première inscription Google : on demande le code reçu par e-mail avant de créer le compte.
-      void api<{ email: string }>('/auth/google/pending').then((r) => {
-        if (!r.ok) return notify('Cette inscription a expiré. Recommencez avec Google.');
-        setGEmail(r.data.email); setTab('gcode'); setOpen(true);
-      });
-      return;
-    }
-    notify(g === 'annule' ? 'Connexion Google annulée.' : g === 'suspendu' ? 'Ce compte est suspendu.' : 'La connexion avec Google a échoué. Réessayez ou utilisez votre e-mail.');
   }, [notify]);
 
   const openLogin = useCallback((t: 'signin' | 'register' = 'signin', redirectTo?: string) => { redirect.current = redirectTo ?? null; setTab(t); setOpen(true); }, []);
@@ -140,22 +131,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setOpen(false);
     notify('Connexion réussie !');
     if (redirect.current) { router.push(redirect.current); redirect.current = null; }
-  }
-
-  async function onGoogleCode(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const code = String(new FormData(e.currentTarget).get('code') ?? '').replace(/\D/g, '');
-    const r = await api('/auth/google/confirm', { method: 'POST', body: { code } });
-    if (!r.ok) return notify(errorMessage(r.data.code));
-    const dest = (r.data as { dest?: string }).dest;
-    notify('Compte créé ! Bienvenue sur Mwinda Market.');
-    setOpen(false);
-    window.location.assign(dest && dest.startsWith('/') && !dest.startsWith('//') ? dest : '/compte');
-  }
-
-  async function onGoogleResend() {
-    const r = await api('/auth/google/resend', { method: 'POST' });
-    notify(r.ok ? 'Un nouveau code vous a été envoyé.' : errorMessage(r.data.code));
   }
 
   async function onRegister(e: React.FormEvent<HTMLFormElement>) {
@@ -187,17 +162,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           <button type="button" className="modal-close" onClick={() => setOpen(false)}><i className="fas fa-times" /></button>
           <div className="auth-head">
             <img src="/images/brand/mwinda-h-light.png" alt="Mwinda Market" className="auth-logo" />
-            <h2>{tab === 'gcode' ? t('Confirmez votre e-mail') : tab === 'signin' ? t('Content de vous revoir') : t('Créer votre compte')}</h2>
-            <p>{tab === 'gcode' ? `${t('Nous avons envoyé un code à 6 chiffres à')} ${gEmail}` : tab === 'signin' ? t('Connectez-vous pour suivre vos commandes et vos favoris') : t("Rejoignez Mwinda Market en moins d'une minute")}</p>
+            <h2>{tab === 'signin' ? t('Content de vous revoir') : t('Créer votre compte')}</h2>
+            <p>{tab === 'signin' ? t('Connectez-vous pour suivre vos commandes et vos favoris') : t("Rejoignez Mwinda Market en moins d'une minute")}</p>
           </div>
-          {tab === 'gcode' && (
-            <form id="googleCodeForm" className="form-content auth-form active" onSubmit={onGoogleCode}>
-              <div className="form-group"><label>{t('Code de confirmation')}<b className="req">*</b></label><input type="text" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} placeholder="000000" style={{ letterSpacing: '0.4em', textAlign: 'center', fontSize: '1.4rem' }} required autoFocus /></div>
-              <button type="submit" className="btn btn-primary full-width auth-submit">{t('Confirmer')}</button>
-              <p className="auth-switch"><button type="button" className="link-btn" onClick={() => void onGoogleResend()}>{t('Renvoyer le code')}</button></p>
-            </form>
-          )}
-          <div className="modal-tabs" hidden={tab === 'gcode'}>
+          <div className="modal-tabs">
             <button type="button" className={`modal-tab${tab === 'signin' ? ' active' : ''}`} onClick={() => setTab('signin')}>{t('Connexion')}</button>
             <button type="button" className={`modal-tab${tab === 'register' ? ' active' : ''}`} onClick={() => setTab('register')}>{t('Inscription')}</button>
           </div>
