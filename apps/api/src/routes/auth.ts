@@ -95,7 +95,7 @@ export async function authRoutes(app: FastifyInstance, deps: AuthDeps): Promise<
       const { next } = parse(z.object({ next: z.string().max(200).optional() }), req.query);
       const pk = newPkce();
       const state = randomBytes(16).toString('base64url');
-      const dest = next && /^\/(?!\/)[\w\-/.?=&%]*$/.test(next) ? next : '/compte';
+      const dest = next && /^\/(?!\/)[\w\-/.?=&%]*$/.test(next) ? next : '/';
       reply.setCookie(GCOOKIE, `${state}.${pk.verifier}.${Buffer.from(dest).toString('base64url')}`, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 600 });
       return reply.redirect(deps.google.authUrl(state, pk.challenge), 302);
     });
@@ -107,8 +107,8 @@ export async function authRoutes(app: FastifyInstance, deps: AuthDeps): Promise<
       if (q.error || !q.code || !state || !verifier || q.state !== state) return fail(q.error === 'access_denied' ? 'annule' : 'erreur');
       try {
         const profile = await deps.google.exchange(q.code, verifier);
-        const dest64v = dest64 ? Buffer.from(dest64, 'base64url').toString() : '/compte';
-        const dest = dest64v.startsWith('/') && !dest64v.startsWith('//') ? dest64v : '/compte';
+        const dest64v = dest64 ? Buffer.from(dest64, 'base64url').toString() : '/';
+        const dest = dest64v.startsWith('/') && !dest64v.startsWith('//') ? dest64v : '/';
         const res = await svc.googleLogin(profile, meta(req), dest);
         reply.clearCookie(GCOOKIE, { path: '/' });
         if ('pending' in res) {
@@ -137,6 +137,13 @@ export async function authRoutes(app: FastifyInstance, deps: AuthDeps): Promise<
       await svc.logout(req.auth!.sessionId);
       reply.clearCookie(SESSION_COOKIE, { path: '/' });
       return OK;
+    });
+
+    r.post('/me/avatar', { preHandler: authenticate, bodyLimit: 2_300_000 }, async (req) => ({ user: await svc.setAvatar(req.auth!.user, parse(z.object({ data: z.string().min(16).max(2_100_000) }), req.body).data) }));
+    r.delete('/me/avatar', { preHandler: authenticate }, async (req) => ({ user: await svc.removeAvatar(req.auth!.user) }));
+    r.get('/users/:id/avatar', async (req, reply) => {
+      const a = await svc.getAvatar(parse(z.object({ id: z.string().length(26) }), req.params).id);
+      return reply.header('content-type', a.type).header('cache-control', 'public, max-age=31536000, immutable').header('x-content-type-options', 'nosniff').send(a.bytes);
     });
 
     r.get('/auth/me', { preHandler: authenticate }, async (req) => ({ user: await svc.toDto(req.auth!.user), sessionExpiresAt: req.auth!.expiresAt }));

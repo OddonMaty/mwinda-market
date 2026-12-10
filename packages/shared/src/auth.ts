@@ -57,6 +57,8 @@ export const UserDtoSchema = z.object({
   countryCode: z.string().nullable(),
   cityId: z.string().nullable(),
   locale: z.string(),
+  /** Adresse de la photo de profil, ou null si le compte n'en a pas. */
+  avatarUrl: z.string().nullable(),
   roles: z.array(z.enum(['moderator', 'finance', 'superadmin'])),
 });
 export type UserDto = z.infer<typeof UserDtoSchema>;

@@ -124,7 +124,7 @@ export function SellerDashboard() {
   const shownOrders = orders.filter((o) => orderFilter === 'all' || o.status === orderFilter);
 
   return (
-    <DashboardShell hideTabs space="Espace boutique" subtitle={shop.name} groups={groups} active={tab} onSelect={(k) => { setTab(k as Tab); setForm({ open: false, editing: null }); }} user={{ name: `${user.firstName} ${user.lastName}`.trim() || user.email || user.phone || '', email: user.email ?? user.phone ?? undefined }}
+    <DashboardShell hideTabs space="Espace boutique" subtitle={shop.name} groups={groups} active={tab} onSelect={(k) => { setTab(k as Tab); setForm({ open: false, editing: null }); }} user={{ name: `${user.firstName} ${user.lastName}`.trim() || user.email || user.phone || '', email: user.email ?? user.phone ?? undefined, avatarUrl: user.avatarUrl }}
       topRight={<>
         <Button size="sm" onClick={() => openForm(null)}><Plus /><span className="sm:hidden">Ajouter</span><span className="hidden sm:inline">Ajouter un produit</span></Button>
         <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex"><Link href="/compte">Mon compte</Link></Button>

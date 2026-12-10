@@ -18,6 +18,7 @@ export interface SessionUser {
   countryCode: string | null;
   cityId: string | null;
   locale: string;
+  avatarUrl: string | null;
   roles: string[];
 }
 

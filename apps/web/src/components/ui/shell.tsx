@@ -1,4 +1,5 @@
 'use client';
+import { UserAvatar } from '../UserAvatar';
 import * as React from 'react';
 import Link from 'next/link';
 import { Menu, X, ArrowLeft, Ellipsis, type LucideIcon } from 'lucide-react';
@@ -11,7 +12,7 @@ export interface NavGroup { title?: string; items: NavItem[] }
 /** Gabarit « menu latéral » commun à l'administration, au compte et à l'espace boutique (inspiré de My Alibaba). */
 export function DashboardShell({ space, subtitle, groups, active, onSelect, user, topRight, children, footer, hideTabs }: {
   space: string; subtitle?: string; groups: NavGroup[]; active: string; onSelect: (key: string) => void;
-  user?: { name: string; email?: string }; topRight?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; hideTabs?: boolean;
+  user?: { name: string; email?: string; avatarUrl?: string | null }; topRight?: React.ReactNode; children: React.ReactNode; footer?: React.ReactNode; hideTabs?: boolean;
 }) {
   const [open, setOpen] = React.useState(false);
   const all = groups.flatMap((g) => g.items);
@@ -49,7 +50,7 @@ export function DashboardShell({ space, subtitle, groups, active, onSelect, user
         <Link href="/" className="flex h-9 items-center gap-2 rounded-lg px-3 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"><ArrowLeft className="size-4" />Retour à la boutique</Link>
         {user && (
           <div className="flex items-center gap-3 rounded-xl bg-muted/60 p-2.5">
-            <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground">{user.name.trim().charAt(0).toUpperCase() || '?'}</div>
+            <UserAvatar url={user.avatarUrl} name={user.name} size={36} />
             <div className="min-w-0"><p className="truncate text-sm font-medium">{user.name}</p>{user.email && <p className="truncate text-xs text-muted-foreground">{user.email}</p>}</div>
           </div>
         )}

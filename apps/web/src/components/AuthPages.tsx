@@ -119,7 +119,7 @@ export function GoogleCode() {
     const r = await api<{ dest?: string }>('/auth/google/confirm', { method: 'POST', body: { code } });
     if (!r.ok) { setBusy(false); return notify(errorMessage(r.data.code)); }
     const dest = r.data.dest;
-    window.location.assign(dest && dest.startsWith('/') && !dest.startsWith('//') ? dest : '/compte');
+    window.location.assign(dest && dest.startsWith('/') && !dest.startsWith('//') ? dest : '/');
   }
   async function resend() {
     const r = await api('/auth/google/resend', { method: 'POST' });

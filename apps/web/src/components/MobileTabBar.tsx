@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from './AuthProvider';
+import { UserAvatar } from './UserAvatar';
 import { useCart } from './CartProvider';
 import { useT } from './I18n';
 import { useWishlist } from './WishlistProvider';
@@ -24,7 +25,7 @@ export function MobileTabBar() {
         <button type="button" onClick={() => { toggle(); }}>
           <i className="fas fa-shopping-cart" />{count > 0 && <b className="m-badge">{count}</b>}<span>{t('Panier')}</span>
         </button>
-        <button type="button" className={on('/compte') ? 'on' : ''} onClick={() => { accountClick(); }}><i className="fas fa-user" /><span>{t(user ? 'Compte' : 'Connexion')}</span></button>
+        <button type="button" className={on('/compte') ? 'on' : ''} onClick={() => { accountClick(); }}>{user?.avatarUrl ? <UserAvatar url={user.avatarUrl} name={user.firstName} size={22} /> : <i className="fas fa-user" />}<span>{t(user ? 'Compte' : 'Connexion')}</span></button>
       </nav>
   );
 }

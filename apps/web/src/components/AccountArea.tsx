@@ -10,6 +10,7 @@ import { api, errorMessage, useAuth } from './AuthProvider';
 import { e164, type Address } from './CheckoutArea';
 import { useCountries } from './Geo';
 import { VerifyPanel } from './VerifyPanel';
+import { UserAvatar } from './UserAvatar';
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, DashboardShell, Empty, PageLoader, Field, Input, PageHeading, StatCard, Table, Td, Textarea, Th, type NavGroup } from './ui';
 
 interface SessionRow { id: string; kind: string; createdAt: string; lastUsedAt: string; userAgent: string | null; ip: string | null; current: boolean }
@@ -75,6 +76,34 @@ export function AccountArea() {
         <CardContent className="grid gap-2"><Button onClick={() => openLogin('signin')}>Se connecter / Créer un compte</Button><Button asChild variant="ghost"><Link href="/">Retour à la boutique</Link></Button></CardContent>
       </Card>,
     );
+  }
+
+  /** Photo de profil : recadrée en carré et réduite à 256 px dans le navigateur avant l'envoi (léger, même depuis un téléphone). */
+  async function changePhoto(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) return notify('Format non pris en charge (JPEG, PNG ou WebP).');
+    try {
+      const bmp = await createImageBitmap(file);
+      const side = Math.min(bmp.width, bmp.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 256;
+      canvas.getContext('2d')!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 256, 256);
+      const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.85));
+      if (!blob) throw new Error('encode');
+      const data = await new Promise<string>((ok, ko) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result).split(',')[1] ?? ''); fr.onerror = ko; fr.readAsDataURL(blob); });
+      const r = await api('/me/avatar', { method: 'POST', body: { data } });
+      if (!r.ok) return notify(errorMessage(r.data.code));
+      await refresh();
+      notify('Photo de profil mise à jour');
+    } catch { notify('Cette photo ne peut pas être lue. Essayez une autre image.'); }
+  }
+  async function removePhoto() {
+    const r = await api('/me/avatar', { method: 'DELETE' });
+    if (!r.ok) return notify(errorMessage(r.data.code));
+    await refresh();
+    notify('Photo de profil supprimée');
   }
 
   async function saveProfile(e: React.FormEvent<HTMLFormElement>) {
@@ -159,7 +188,7 @@ export function AccountArea() {
   );
 
   return (
-    <DashboardShell space="Mon compte" subtitle={contact} groups={groups} active={tab} onSelect={(k) => setTab(k as Tab)} hideTabs user={{ name: fullName, email: contact }}
+    <DashboardShell space="Mon compte" subtitle={contact} groups={groups} active={tab} onSelect={(k) => setTab(k as Tab)} hideTabs user={{ name: fullName, email: contact, avatarUrl: user.avatarUrl }}
       topRight={<>
         <button type="button" aria-label="Notifications" onClick={() => setTab('notifications')} className="relative inline-flex size-9 items-center justify-center rounded-lg border"><Bell className="size-4" />{unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary-foreground">{unread}</span>}</button>
         {user.roles.length > 0 && <Button asChild variant="outline" size="sm"><a href="/admin"><ShieldCheck /><span className="hidden sm:inline">Administration</span></a></Button>}
@@ -200,7 +229,7 @@ export function AccountArea() {
       {tab === 'dashboard' && (
         <div className="hidden gap-6 lg:grid">
           <Card><CardContent className="flex flex-col gap-4 pt-5 sm:flex-row sm:items-center">
-            <div className="flex size-16 items-center justify-center rounded-full bg-primary text-2xl font-semibold text-primary-foreground">{fullName.charAt(0).toUpperCase()}</div>
+            <UserAvatar url={user.avatarUrl} name={fullName} size={64} />
             <div className="min-w-0 flex-1"><p className="text-lg font-semibold">{fullName}</p><p className="truncate text-sm text-muted-foreground">{[user.email, user.phone].filter(Boolean).join(' · ')}</p>
               {user.verified ? <Badge variant="success" className="mt-1">Compte vérifié</Badge> : <Badge variant="secondary" className="mt-1">Non vérifié (facultatif)</Badge>}</div>
             <Button variant="dark" className="w-full sm:w-auto" onClick={() => setTab('profile')}>Modifier mon profil</Button>
@@ -296,6 +325,15 @@ export function AccountArea() {
       {tab === 'profile' && (
         <div className="grid max-w-2xl gap-4">
         <VerifyPanel />
+        <Card><CardHeader><CardTitle>Photo de profil</CardTitle><CardDescription>Facultatif. Elle apparaît à côté de votre nom en haut du site.</CardDescription></CardHeader><CardContent>
+          <div className="flex flex-wrap items-center gap-4">
+            <UserAvatar url={user.avatarUrl} name={fullName} size={72} />
+            <div className="flex flex-wrap gap-2">
+              <label className="inline-flex h-10 cursor-pointer items-center rounded-md border px-4 text-sm font-medium hover:bg-muted">{user.avatarUrl ? 'Changer la photo' : 'Ajouter une photo'}<input type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => void changePhoto(e)} /></label>
+              {user.avatarUrl && <Button type="button" variant="ghost" onClick={() => void removePhoto()}>Supprimer</Button>}
+            </div>
+          </div>
+        </CardContent></Card>
         <Card><CardHeader><CardTitle>Mes informations</CardTitle><CardDescription>Ces informations sont utilisées pour vos commandes.</CardDescription></CardHeader><CardContent>
           <form className="grid gap-4" onSubmit={saveProfile} key={user.id + user.firstName + user.lastName + user.phone}>
             <div className="grid gap-4 sm:grid-cols-2">

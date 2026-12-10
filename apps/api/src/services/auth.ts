@@ -59,9 +59,10 @@ export class AuthService {
 
   async toDto(u: UserRow): Promise<UserDto> {
     const roles = await this.d.db.query<{ role: UserDto['roles'][number] }>('SELECT role FROM admin_roles WHERE user_id = $1 ORDER BY role', [u.id]);
+    const av = (await this.d.db.query<{ v: string }>('SELECT (extract(epoch FROM updated_at) * 1000)::bigint::text AS v FROM user_avatars WHERE user_id = $1', [u.id]))[0];
     return {
       id: u.id, email: u.email, emailVerified: !!u.email_verified_at, phoneVerified: !!u.phone_verified_at, verified: !!(u.email_verified_at || u.phone_verified_at), firstName: u.first_name, lastName: u.last_name, phone: u.phone,
-      countryCode: u.country_code, cityId: u.city_id, locale: u.locale, roles: roles.map((r) => r.role),
+      countryCode: u.country_code, cityId: u.city_id, locale: u.locale, avatarUrl: av ? `/api/v1/users/${u.id}/avatar?v=${av.v}` : null, roles: roles.map((r) => r.role),
     };
   }
 
@@ -148,7 +149,7 @@ export class AuthService {
    * Connecte le compte correspondant au profil Google. L'e-mail doit être vérifié par Google.
    * Une première inscription ne crée rien tout de suite : un code est envoyé par e-mail et le compte n'est créé qu'à sa saisie.
    */
-  async googleLogin(g: GoogleProfile, meta: ReqMeta, dest = '/compte'): Promise<{ session: Awaited<ReturnType<AuthService['openSession']>> } | { pending: { token: string; email: string } }> {
+  async googleLogin(g: GoogleProfile, meta: ReqMeta, dest = '/'): Promise<{ session: Awaited<ReturnType<AuthService['openSession']>> } | { pending: { token: string; email: string } }> {
     this.limit(`google:ip:${meta.ip}`, 30, LOGIN_WINDOW);
     if (!g.emailVerified) throw new AppError(403, 'google_email_unverified', 'Votre adresse Google n\'est pas vérifiée.');
     const db = this.d.db;
@@ -388,6 +389,29 @@ export class AuthService {
     await this.d.db.query('UPDATE users SET password_hash = $2, updated_at = $3 WHERE id = $1', [user.id, await hashPassword(newPassword), now]);
     await this.d.db.query('UPDATE sessions SET revoked_at = $3 WHERE user_id = $1 AND id <> $2 AND revoked_at IS NULL', [user.id, sessionId, now]);
     if (user.email) await this.d.mailer.send(tpl.passwordChanged(asLocale(user.locale), user.email));
+  }
+
+  // ---------- Photo de profil ----------
+  async setAvatar(user: UserRow, base64: string): Promise<UserDto> {
+    this.limit(`avatar:user:${user.id}`, 20, HOUR);
+    const bytes = Buffer.from(base64, 'base64');
+    if (bytes.length === 0 || bytes.length > 1_500_000) throw new AppError(413, 'image_too_large', 'Photo trop lourde (1,5 Mo maximum).');
+    const type = bytes[0] === 0xff && bytes[1] === 0xd8 ? 'image/jpeg' : bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'image/png'
+      : bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : null;
+    if (!type) throw new AppError(415, 'image_type_unsupported', 'Format non pris en charge (JPEG, PNG ou WebP).');
+    await this.d.db.query('INSERT INTO user_avatars(user_id, content_type, bytes, updated_at) VALUES ($1,$2,$3,now()) ON CONFLICT (user_id) DO UPDATE SET content_type = $2, bytes = $3, updated_at = now()', [user.id, type, bytes]);
+    return this.toDto(user);
+  }
+
+  async removeAvatar(user: UserRow): Promise<UserDto> {
+    await this.d.db.query('DELETE FROM user_avatars WHERE user_id = $1', [user.id]);
+    return this.toDto(user);
+  }
+
+  async getAvatar(userId: string): Promise<{ type: string; bytes: Buffer }> {
+    const r = (await this.d.db.query<{ content_type: string; bytes: Buffer }>('SELECT content_type, bytes FROM user_avatars WHERE user_id = $1', [userId]))[0];
+    if (!r) throw new AppError(404, 'not_found', 'Photo introuvable.');
+    return { type: r.content_type, bytes: r.bytes };
   }
 
   // ---------- Profil et appareils ----------

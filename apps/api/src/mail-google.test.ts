@@ -144,6 +144,21 @@ describe('E-mails et connexion Google', () => {
     profile = { sub: 'g-1', email: 'new.google@example.com', emailVerified: true, firstName: 'Grace', lastName: 'Hopper' };
   });
 
+  it('photo de profil : envoi, adresse dans le compte, lecture publique, format refusé, suppression', async () => {
+    const u = await user();
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(40, 1)]).toString('base64');
+    assert.equal((await call('POST', '/me/avatar', { body: { data: png } })).status, 401);
+    assert.equal((await call('POST', '/me/avatar', { cookie: u.cookie, body: { data: Buffer.from('pas une image du tout').toString('base64') } })).status, 415);
+    const up = await call('POST', '/me/avatar', { cookie: u.cookie, body: { data: png } });
+    assert.equal(up.status, 200, JSON.stringify(up.json));
+    assert.match(up.json.user.avatarUrl, new RegExp(`^/api/v1/users/${u.id}/avatar\\?v=\\d+$`));
+    assert.equal((await call('GET', '/auth/me', { cookie: u.cookie })).json.user.avatarUrl, up.json.user.avatarUrl);
+    const img = await call('GET', `/users/${u.id}/avatar`);
+    assert.equal(img.status, 200); assert.equal(img.res.headers['content-type'], 'image/png');
+    assert.equal((await call('DELETE', '/me/avatar', { cookie: u.cookie })).json.user.avatarUrl, null);
+    assert.equal((await call('GET', `/users/${u.id}/avatar`)).status, 404);
+  });
+
   it('Google : rattache un compte existant de même e-mail ; reconnaît le compte au retour', async () => {
     const u = await user();
     await db.query('UPDATE users SET email_verified_at = NULL WHERE id = $1', [u.id]);

@@ -121,7 +121,7 @@ export class AdminService extends PlatformService {
     }
     await this.db.transaction(async (t) => {
       await t.query("UPDATE shops SET status = 'suspended' WHERE owner_id = $1", [id]);
-      for (const tbl of ['sessions', 'one_time_tokens', 'push_subscriptions', 'favorites', 'customer_addresses']) await t.query(`DELETE FROM ${tbl} WHERE user_id = $1`, [id]);
+      for (const tbl of ['sessions', 'one_time_tokens', 'push_subscriptions', 'favorites', 'customer_addresses', 'user_avatars']) await t.query(`DELETE FROM ${tbl} WHERE user_id = $1`, [id]);
       await t.query(
         `UPDATE users SET email = $2, phone = NULL, password_hash = NULL, google_sub = NULL, first_name = 'Compte', last_name = 'supprimé', country_code = NULL, city_id = NULL,
                 status = 'suspended', email_verified_at = NULL, phone_verified_at = NULL, updated_at = now() WHERE id = $1`, [id, `supprime-${id.toLowerCase()}@supprime.invalid`]);
