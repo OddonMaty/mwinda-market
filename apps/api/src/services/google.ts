@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 
-export interface GoogleProfile { sub: string; email: string; emailVerified: boolean; firstName: string; lastName: string }
+export interface GoogleProfile { sub: string; email: string; emailVerified: boolean; firstName: string; lastName: string; /** Photo du compte Google (https), si disponible. */ picture?: string }
 
 /** Connexion Google (OAuth 2.0, flux « code » avec PKCE). Interface séparée pour pouvoir la simuler dans les tests. */
 export interface GoogleOAuth {
@@ -34,9 +34,9 @@ export class GoogleClient implements GoogleOAuth {
     if (!access_token) throw new Error('google_no_token');
     const res = await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { authorization: `Bearer ${access_token}` }, signal: AbortSignal.timeout(8000) });
     if (!res.ok) throw new Error(`google_userinfo_${res.status}`);
-    const p = (await res.json()) as { sub?: string; email?: string; email_verified?: boolean; given_name?: string; family_name?: string; name?: string };
+    const p = (await res.json()) as { sub?: string; email?: string; email_verified?: boolean; given_name?: string; family_name?: string; name?: string; picture?: string };
     if (!p.sub || !p.email) throw new Error('google_profile_incomplete');
     const [first = '', ...rest] = (p.name ?? '').split(' ');
-    return { sub: p.sub, email: p.email.toLowerCase(), emailVerified: p.email_verified === true, firstName: (p.given_name ?? first) || 'Client', lastName: (p.family_name ?? rest.join(' ')) || '-' };
+    return { sub: p.sub, email: p.email.toLowerCase(), emailVerified: p.email_verified === true, firstName: (p.given_name ?? first) || 'Client', lastName: (p.family_name ?? rest.join(' ')) || '-', ...(p.picture ? { picture: p.picture } : {}) };
   }
 }

@@ -42,6 +42,10 @@ interface UserRow {
   phone: string | null; country_code: string | null; city_id: string | null; locale: string; status: string;
 }
 
+const sniffImage = (b: Buffer): 'image/jpeg' | 'image/png' | 'image/webp' | null =>
+  b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'image/png'
+    : b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : null;
+
 export const publicUrl = (c: EnvConfig) => webOrigins(c)[0] ?? '';
 const asLocale = tpl.asLocale;
 
@@ -158,6 +162,7 @@ export class AuthService {
       u = (await db.query<UserRow>('SELECT * FROM users WHERE email = $1', [g.email]))[0];
       if (u) {
         await db.query('UPDATE users SET google_sub = $2, email_verified_at = COALESCE(email_verified_at, now()), updated_at = now() WHERE id = $1', [u.id, g.sub]);
+        await this.importGooglePhoto(u.id, g.picture);
       } else {
         return { pending: await this.startGoogleSignup(g, dest) };
       }
@@ -166,21 +171,37 @@ export class AuthService {
     return { session: await this.openSession(u, 'web', meta) };
   }
 
+  /** Reprend la photo du compte Google (seulement depuis Google, jamais écrasée si une photo existe déjà). Un échec n'empêche jamais l'inscription. */
+  private async importGooglePhoto(userId: string, picture: string | undefined): Promise<void> {
+    try {
+      if (!picture) return;
+      const u = new URL(picture);
+      if (u.protocol !== 'https:' || !(u.hostname === 'googleusercontent.com' || u.hostname.endsWith('.googleusercontent.com'))) return;
+      const url = picture.replace(/=s\d+(-c)?$/, '') + '=s256-c';
+      const res = await (this.d.fetch ?? fetch)(url, { signal: AbortSignal.timeout(5000) });
+      if (!res.ok) return;
+      const bytes = Buffer.from(await res.arrayBuffer());
+      const type = bytes.length > 0 && bytes.length <= 1_500_000 ? sniffImage(bytes) : null;
+      if (!type) return;
+      await this.d.db.query('INSERT INTO user_avatars(user_id, content_type, bytes) VALUES ($1,$2,$3) ON CONFLICT (user_id) DO NOTHING', [userId, type, bytes]);
+    } catch { /* photo facultative */ }
+  }
+
   private async startGoogleSignup(g: GoogleProfile, dest: string): Promise<{ token: string; email: string }> {
     const db = this.d.db;
     await db.query('DELETE FROM google_signups WHERE email = $1 OR expires_at < $2', [g.email, this.now()]);
     const token = newToken();
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await db.query('INSERT INTO google_signups(id, token_hash, sub, email, first_name, last_name, code_hash, dest, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
-      [newId(), hashToken(token), g.sub, g.email, g.firstName.slice(0, 80), g.lastName.slice(0, 80), hashToken(`gs:${token}:${code}`), dest, new Date(this.now().getTime() + 10 * MIN)]);
+    await db.query('INSERT INTO google_signups(id, token_hash, sub, email, first_name, last_name, code_hash, dest, expires_at, picture) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+      [newId(), hashToken(token), g.sub, g.email, g.firstName.slice(0, 80), g.lastName.slice(0, 80), hashToken(`gs:${token}:${code}`), dest, new Date(this.now().getTime() + 10 * MIN), g.picture?.slice(0, 500) ?? null]);
     try { await this.d.mailer.send(tpl.googleSignupCode('fr', g.email, code)); } catch { throw new AppError(502, 'send_failed', 'Envoi impossible pour le moment.'); }
     return { token, email: g.email };
   }
 
   private async pendingSignup(token: string | undefined) {
     if (!token) throw new AppError(400, 'invalid_code', 'Code invalide ou expiré.');
-    const row = (await this.d.db.query<{ id: string; sub: string; email: string; first_name: string; last_name: string; code_hash: string; dest: string; attempts: number; expires_at: Date }>(
-      'SELECT id, sub, email, first_name, last_name, code_hash, dest, attempts, expires_at FROM google_signups WHERE token_hash = $1', [hashToken(token)]))[0];
+    const row = (await this.d.db.query<{ id: string; sub: string; email: string; first_name: string; last_name: string; code_hash: string; dest: string; attempts: number; expires_at: Date; picture: string | null }>(
+      'SELECT id, sub, email, first_name, last_name, code_hash, dest, attempts, expires_at, picture FROM google_signups WHERE token_hash = $1', [hashToken(token)]))[0];
     if (!row || new Date(row.expires_at).getTime() <= this.now().getTime()) throw new AppError(400, 'invalid_code', 'Code invalide ou expiré.');
     return row;
   }
@@ -207,6 +228,7 @@ export class AuthService {
       const id = newId();
       await db.query("INSERT INTO users(id, email, email_verified_at, google_sub, first_name, last_name, locale) VALUES ($1,$2,now(),$3,$4,$5,'fr')", [id, p.email, p.sub, p.first_name, p.last_name]);
       u = (await db.query<UserRow>('SELECT * FROM users WHERE id = $1', [id]))[0]!;
+      await this.importGooglePhoto(id, p.picture ?? undefined);
     }
     if (u.status !== 'active') throw new AppError(403, 'account_suspended', 'Ce compte est suspendu.');
     return { session: await this.openSession(u, 'web', meta), dest: p.dest };
@@ -396,8 +418,7 @@ export class AuthService {
     this.limit(`avatar:user:${user.id}`, 20, HOUR);
     const bytes = Buffer.from(base64, 'base64');
     if (bytes.length === 0 || bytes.length > 1_500_000) throw new AppError(413, 'image_too_large', 'Photo trop lourde (1,5 Mo maximum).');
-    const type = bytes[0] === 0xff && bytes[1] === 0xd8 ? 'image/jpeg' : bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ? 'image/png'
-      : bytes.subarray(0, 4).toString('latin1') === 'RIFF' && bytes.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp' : null;
+    const type = sniffImage(bytes);
     if (!type) throw new AppError(415, 'image_type_unsupported', 'Format non pris en charge (JPEG, PNG ou WebP).');
     await this.d.db.query('INSERT INTO user_avatars(user_id, content_type, bytes, updated_at) VALUES ($1,$2,$3,now()) ON CONFLICT (user_id) DO UPDATE SET content_type = $2, bytes = $3, updated_at = now()', [user.id, type, bytes]);
     return this.toDto(user);
