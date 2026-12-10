@@ -117,10 +117,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     await api('/auth/logout', { method: 'POST' });
-    setUser(null);
-    notify('Vous êtes déconnecté');
-    router.push('/');
-  }, [notify, router]);
+    // On quitte la page sans vider l'utilisateur avant : sinon l'écran « Se connecter » de /compte ou /vendeur clignote.
+    // Le rechargement complet de l'accueil remet aussi à zéro tout l'état de la session.
+    window.location.assign('/');
+  }, []);
 
   async function onSignin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
