@@ -179,6 +179,13 @@ function Users({ isSuper, notify, fail }: P & { isSuper: boolean }) {
   const [q, setQ] = useState('');
   const [rows, reload] = useAdminData<{ id: string; email: string; name: string; countryCode: string | null; status: string; createdAt: string; roles: string[]; shop: string | null }>(`/admin/users?q=${encodeURIComponent(q)}`, 'users');
   async function setStatus(id: string, status: string) { const r = await api(`/admin/users/${id}`, { method: 'PATCH', body: { status } }); if (!r.ok) return fail(r); notify('Compte mis à jour'); await reload(); }
+  async function remove(id: string, name: string) {
+    if (!window.confirm(`${trNow('Supprimer définitivement ce compte ?')}\n${name}\n${trNow('Cette action est irréversible. Si le client a des commandes, ses données personnelles sont effacées et l’historique est conservé.')}`)) return;
+    const r = await api<{ result: string }>(`/admin/users/${id}`, { method: 'DELETE' });
+    if (!r.ok) return fail(r);
+    notify(r.data.result === 'deleted' ? 'Compte supprimé' : 'Compte supprimé (données personnelles effacées, historique conservé)');
+    await reload();
+  }
   async function setRole(id: string, role: string) { const r = await api(`/admin/users/${id}/roles`, { method: 'PUT', body: { roles: role ? [role] : [] } }); if (!r.ok) return fail(r); notify('Rôle mis à jour'); await reload(); }
   return (
     <>
@@ -192,7 +199,7 @@ function Users({ isSuper, notify, fail }: P & { isSuper: boolean }) {
                 <option value="">Utilisateur</option><option value="moderator">Modérateur</option><option value="finance">Finance</option><option value="superadmin">Super-admin</option>
               </Select>
             ) : (u.roles.join(', ') || '—')}</Td>
-            <Td className="text-right"><Actions><Button type="button" variant="ghost" size="sm" onClick={() => void setStatus(u.id, u.status === 'active' ? 'suspended' : 'active')}>{u.status === 'active' ? 'Suspendre' : 'Réactiver'}</Button></Actions></Td>
+            <Td className="text-right"><Actions><Button type="button" variant="ghost" size="sm" onClick={() => void setStatus(u.id, u.status === 'active' ? 'suspended' : 'active')}>{u.status === 'active' ? 'Suspendre' : 'Réactiver'}</Button>{isSuper && u.roles.length === 0 && <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={() => void remove(u.id, `${u.name} ${u.email ?? ''}`)}>Supprimer</Button>}</Actions></Td>
           </tr>
         ))}
       </Table>

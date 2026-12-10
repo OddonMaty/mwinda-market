@@ -52,6 +52,7 @@ export function adminRoutes(r: FastifyInstance, { svc, authenticate, parse }: Ct
 
   r.get('/admin/users', guard('moderator'), async (req) => ({ users: await svc.users(parse(Query, req.query).q) }));
   r.patch('/admin/users/:id', guard('moderator'), async (req) => { await svc.setUserStatus(me(req), parse(Id, req.params).id, parse(z.object({ status: z.enum(['active', 'suspended']) }), req.body).status); return ok; });
+  r.delete('/admin/users/:id', guard(), async (req) => ({ result: await svc.deleteUser(me(req), parse(Id, req.params).id) }));
   r.put('/admin/users/:id/roles', guard(), async (req) => { await svc.setUserRoles(me(req), parse(Id, req.params).id, parse(Roles, req.body).roles); return ok; });
 
   r.get('/admin/shops', guard('moderator'), async (req) => ({ shops: await svc.shops(parse(Query, req.query).q) }));

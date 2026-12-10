@@ -347,6 +347,25 @@ describe('Boutiques, produits, commandes', () => {
     assert.equal((await call('PATCH', `/admin/users/${vid}`, { cookie: a.cookie, body: { status: 'suspended' } })).status, 200);
     assert.equal((await call('GET', '/auth/me', { cookie: victim })).status, 401);
     assert.equal((await call('PATCH', `/admin/users/${a.id}`, { cookie: a.cookie, body: { status: 'suspended' } })).status, 400);
+    // Suppression : définitive sans historique, anonymisation avec commandes, refus pour soi-même et les administrateurs.
+    assert.equal((await call('DELETE', `/admin/users/${a.id}`, { cookie: a.cookie })).status, 400);
+    assert.equal((await call('DELETE', `/admin/users/${vid}`, { cookie: plain })).status, 403);
+    assert.equal((await call('DELETE', `/admin/users/${vid}`, { cookie: a.cookie })).json.result, 'deleted');
+    assert.equal((await db.query('SELECT 1 FROM users WHERE id = $1', [vid])).length, 0);
+    assert.equal((await call('DELETE', `/admin/users/${vid}`, { cookie: a.cookie })).status, 404);
+    const buyer2 = await user();
+    const bid = (await call('GET', '/auth/me', { cookie: buyer2 })).json.user.id as string;
+    const seller2 = await user();
+    await openShop({ cookie: seller2, body: { name: 'Del Shop' } });
+    const pid2 = (await call('POST', '/seller/products', { cookie: seller2, body: PRODUCT })).json.id as number;
+    const num2 = (await call('POST', '/orders', { cookie: buyer2, body: { items: [{ id: pid2, quantity: 1 }], ...SHIP } })).json.order.number as string;
+    assert.equal((await call('DELETE', `/admin/users/${bid}`, { cookie: a.cookie })).json.result, 'anonymized');
+    const gone = (await db.query<{ email: string; first_name: string; phone: string | null; status: string }>('SELECT email, first_name, phone, status FROM users WHERE id = $1', [bid]))[0]!;
+    assert.match(gone.email, /@supprime\.invalid$/); assert.equal(gone.phone, null); assert.equal(gone.status, 'suspended');
+    assert.equal((await call('GET', '/auth/me', { cookie: buyer2 })).status, 401);
+    assert.equal((await db.query('SELECT 1 FROM orders WHERE number = $1', [num2])).length, 1);
+    await db.query("INSERT INTO admin_roles(user_id, role) VALUES ($1,'moderator')", [(await call('GET', '/auth/me', { cookie: plain })).json.user.id]);
+    assert.equal((await call('DELETE', `/admin/users/${(await call('GET', '/auth/me', { cookie: plain })).json.user.id}`, { cookie: a.cookie })).status, 409);
     assert.match((await call('GET', '/pages/conditions')).json.page.title, /Conditions générales/);
     assert.equal((await call('PUT', '/admin/pages/conditions', { cookie: a.cookie, body: { title: 'Conditions', body: 'Texte.' } })).status, 200);
     assert.equal((await call('GET', '/pages/conditions')).json.page.title, 'Conditions');

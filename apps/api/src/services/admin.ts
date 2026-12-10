@@ -101,6 +101,34 @@ export class AdminService extends PlatformService {
     await this.audit(actor, `user.${status}`, 'user', id);
   }
 
+  /**
+   * Supprime un compte. Sans historique (commandes, discussions, boutique) : suppression définitive.
+   * Sinon : le compte est anonymisé (données personnelles effacées, accès coupé) pour conserver les commandes des vendeurs et la comptabilité.
+   */
+  async deleteUser(actor: string, id: string): Promise<'deleted' | 'anonymized'> {
+    if (id === actor) throw new AppError(400, 'self_action', 'Vous ne pouvez pas supprimer votre propre compte.');
+    const u = (await this.db.query<{ id: string; email: string | null }>('SELECT id, email FROM users WHERE id = $1', [id]))[0];
+    if (!u) throw new AppError(404, 'not_found', 'Utilisateur introuvable.');
+    if ((await this.db.query('SELECT 1 FROM admin_roles WHERE user_id = $1', [id]))[0]) throw new AppError(409, 'is_admin', 'Retirez d’abord le rôle administrateur de ce compte.');
+    const has = async (sql: string) => !!(await this.db.query(sql, [id]))[0];
+    const history = (await has('SELECT 1 FROM orders WHERE user_id = $1 LIMIT 1')) || (await has('SELECT 1 FROM conversations WHERE buyer_id = $1 LIMIT 1'))
+      || (await has('SELECT 1 FROM shops WHERE owner_id = $1 LIMIT 1')) || (await has('SELECT 1 FROM withdrawals WHERE decided_by = $1 LIMIT 1'));
+    if (u.email) await this.db.query('DELETE FROM newsletter_subscribers WHERE email = $1', [u.email]);
+    await this.audit(actor, history ? 'user.anonymize' : 'user.delete', 'user', id);
+    if (!history) {
+      await this.db.query('DELETE FROM users WHERE id = $1', [id]);
+      return 'deleted';
+    }
+    await this.db.transaction(async (t) => {
+      await t.query("UPDATE shops SET status = 'suspended' WHERE owner_id = $1", [id]);
+      for (const tbl of ['sessions', 'one_time_tokens', 'push_subscriptions', 'favorites', 'customer_addresses']) await t.query(`DELETE FROM ${tbl} WHERE user_id = $1`, [id]);
+      await t.query(
+        `UPDATE users SET email = $2, phone = NULL, password_hash = NULL, google_sub = NULL, first_name = 'Compte', last_name = 'supprimé', country_code = NULL, city_id = NULL,
+                status = 'suspended', email_verified_at = NULL, phone_verified_at = NULL, updated_at = now() WHERE id = $1`, [id, `supprime-${id.toLowerCase()}@supprime.invalid`]);
+    });
+    return 'anonymized';
+  }
+
   async setUserRoles(actor: string, id: string, roles: AdminRole[]) {
     if (id === actor && !roles.includes('superadmin')) throw new AppError(400, 'self_action', 'Vous ne pouvez pas retirer votre propre rôle de super-administrateur.');
     if (!(await this.db.query('SELECT 1 FROM users WHERE id = $1', [id]))[0]) throw new AppError(404, 'not_found', 'Utilisateur introuvable.');
