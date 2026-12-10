@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Header, Footer } from '../../components/Chrome';
 
-export const metadata: Metadata = { title: 'Responsabilité sociale - Mwinda Market' };
+export const metadata: Metadata = { title: 'Responsabilité sociale - Mwinda Market', description: "L'engagement de Mwinda Market pour les commerçants et les communautés locales en Afrique.", alternates: { canonical: '/responsabilite-sociale' } };
 
 export default function Page() {
   return (

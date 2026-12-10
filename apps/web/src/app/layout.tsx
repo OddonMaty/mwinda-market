@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { DEFAULT_DESCRIPTION, OG_IMAGE, SITE, SITE_NAME } from '../seo';
 import './globals.css';
 import 'flag-icons/css/flag-icons.min.css';
 import { LocaleProvider } from '../components/Locale';
@@ -12,8 +13,11 @@ import { MobileTabBar } from '../components/MobileTabBar';
 
 export const metadata: Metadata = {
   title: 'Mwinda Market - La marketplace africaine',
-  description:
-    "Découvrez des équipements électroniques premium avec livraison rapide, des prix compétitifs et 30 jours pour changer d'avis, partout en Afrique, avec un lancement en République démocratique du Congo.",
+  description: DEFAULT_DESCRIPTION,
+  metadataBase: new URL(SITE),
+  applicationName: SITE_NAME,
+  openGraph: { type: 'website', siteName: SITE_NAME, locale: 'fr_FR', title: 'Mwinda Market - La marketplace africaine', description: DEFAULT_DESCRIPTION, images: [{ url: OG_IMAGE, alt: SITE_NAME }] },
+  twitter: { card: 'summary_large_image', title: 'Mwinda Market - La marketplace africaine', description: DEFAULT_DESCRIPTION, images: [OG_IMAGE] },
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [

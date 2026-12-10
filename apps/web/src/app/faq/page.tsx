@@ -4,7 +4,7 @@ import { FaqList } from '../../components/FaqList';
 import { NavButton } from '../../components/NavButton';
 import { faqs } from '../../data/catalogue';
 
-export const metadata: Metadata = { title: 'FAQ - Mwinda Market' };
+export const metadata: Metadata = { title: 'FAQ - Mwinda Market', description: 'Réponses aux questions fréquentes sur Mwinda Market : commander, payer, être livré, retourner un article ou ouvrir une boutique.', alternates: { canonical: '/faq' } };
 
 export default function FaqPage() {
   return (

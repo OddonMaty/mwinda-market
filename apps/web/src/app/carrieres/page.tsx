@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Header, Footer } from '../../components/Chrome';
 import { NavButton } from '../../components/NavButton';
 
-export const metadata: Metadata = { title: 'Carrières - Mwinda Market' };
+export const metadata: Metadata = { title: 'Carrières - Mwinda Market', description: "Rejoignez l'équipe Mwinda Market et participez à la construction de la marketplace africaine. Consultez nos offres et postulez.", alternates: { canonical: '/carrieres' } };
 
 export default function Page() {
   return (

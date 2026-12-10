@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { Header, Footer } from '../../components/Chrome';
 import { ContactForm } from '../../components/ContactForm';
 
-export const metadata: Metadata = { title: 'Contact - Mwinda Market' };
+export const metadata: Metadata = { title: 'Contact - Mwinda Market', description: 'Contactez Mwinda Market : une question sur une commande, une boutique ou votre compte ? Notre équipe vous répond.', alternates: { canonical: '/contact' } };
 
 export default function ContactPage() {
   return (

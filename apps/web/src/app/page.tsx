@@ -7,8 +7,14 @@ import { ProductCard } from '../components/ProductCard';
 import { getHeroSlides, getProducts, getPromotedIds } from '../data/source';
 import { formatUsd, isProductNew, productImageUrl } from '../lib';
 import { MobileCatStrip } from '../components/MobileCatStrip';
+import { JsonLd } from '../components/JsonLd';
+import { DEFAULT_DESCRIPTION, OG_IMAGE, SITE, SITE_NAME, abs } from '../seo';
 
 export const revalidate = 10;
+export const metadata = { alternates: { canonical: '/' } };
+
+const ORG = { '@context': 'https://schema.org', '@type': 'Organization', name: SITE_NAME, url: SITE, logo: abs(OG_IMAGE), description: DEFAULT_DESCRIPTION, email: 'info@mwindamarket.com' };
+const WEBSITE = { '@context': 'https://schema.org', '@type': 'WebSite', name: SITE_NAME, url: SITE, inLanguage: 'fr', potentialAction: { '@type': 'SearchAction', target: `${SITE}/collection?q={search_term_string}`, 'query-input': 'required name=search_term_string' } };
 
 const FALLBACK: Slide = { id: 'brand', tag: 'Mwinda Market', title: 'La place de marché des boutiques africaines', text: 'Des boutiques locales près de chez vous, livrées dans votre ville.', image: '', priceLabel: '', href: '/collection' };
 
@@ -22,6 +28,8 @@ export default async function HomePage() {
 
   return (
     <>
+      <JsonLd data={ORG} />
+      <JsonLd data={WEBSITE} />
       <Header active="home" />
       <div className="container home-hero-row"><CategorySidebar /><HeroSlider slides={slides} /></div>
       <MobileCatStrip />

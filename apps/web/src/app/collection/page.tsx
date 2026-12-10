@@ -5,10 +5,23 @@ import { getProducts } from '../../data/source';
 import { DEPARTMENTS } from '@saotech/shared';
 import { collectionHref, departmentLabels, matchesSearch } from '../../lib';
 
-export const metadata: Metadata = { title: 'Nos produits - Mwinda Market' };
 export const dynamic = 'force-dynamic';
 
 type SP = Promise<{ dep?: string; cat?: string; q?: string; pays?: string; ville?: string }>;
+
+export async function generateMetadata({ searchParams }: { searchParams: SP }): Promise<Metadata> {
+  const { dep = 'All', cat = 'All', q = '', pays = '', ville = '' } = await searchParams;
+  const depName = dep !== 'All' ? departmentLabels[dep] : undefined;
+  const what = [cat !== 'All' ? cat : null, depName && cat === 'All' ? depName : null].filter(Boolean).join(' - ');
+  const title = what ? `${what} : acheter en ligne | Mwinda Market` : 'Nos produits - Mwinda Market';
+  const description = what
+    ? `Découvrez notre sélection ${cat !== 'All' ? `de ${cat.toLowerCase()}` : `: ${depName}`} sur Mwinda Market : boutiques locales, prix affichés en toute transparence et livraison dans votre ville.`
+    : 'Tous les produits des boutiques de Mwinda Market : électronique, mode, maison, sport et plus encore, avec livraison dans votre ville.';
+  // Recherches et filtres de lieu : pages utiles aux visiteurs mais sans intérêt à indexer (doublons).
+  const filtered = !!(q.trim() || pays || ville);
+  const canonical = dep !== 'All' ? `/collection?dep=${encodeURIComponent(dep)}${cat !== 'All' ? `&cat=${encodeURIComponent(cat)}` : ''}` : '/collection';
+  return { title, description, alternates: { canonical }, ...(filtered ? { robots: { index: false, follow: true } } : {}) };
+}
 
 export default async function CollectionPage({ searchParams }: { searchParams: SP }) {
   const { dep = 'All', cat = 'All', q = '', pays = '', ville = '' } = await searchParams;

@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import { Header, Footer } from '../../components/Chrome';
 
-export const metadata: Metadata = { title: 'À propos de nous - Mwinda Market' };
+export const metadata: Metadata = { title: 'À propos de nous - Mwinda Market', description: 'Mwinda Market réunit des boutiques africaines sur une seule place de marché. Découvrez notre mission, notre équipe et notre ambition pour le commerce en Afrique.', alternates: { canonical: '/a-propos' } };
 
 export default function Page() {
   return (

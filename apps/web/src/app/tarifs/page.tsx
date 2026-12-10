@@ -1,7 +1,7 @@
 import { Header, Footer } from '../../components/Chrome';
 import { PlansArea } from '../../components/PlansArea';
 
-export const metadata = { title: 'Tarifs boutiques - Mwinda Market' };
+export const metadata = { title: 'Tarifs boutiques - Mwinda Market', description: 'Tarifs et abonnements pour ouvrir une boutique sur Mwinda Market : commissions, nombre de produits et avantages de chaque formule.', alternates: { canonical: '/tarifs' } };
 
 export default function Page() {
   return (
