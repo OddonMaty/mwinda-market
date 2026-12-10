@@ -132,7 +132,7 @@ export class AuthService {
     return this.openSession(u, body.client, meta);
   }
 
-  private async openSession(u: UserRow, client: string, meta: ReqMeta) {
+  async openSession(u: UserRow, client: string, meta: ReqMeta) {
     const admin = (await this.d.db.query('SELECT 1 FROM admin_roles WHERE user_id = $1', [u.id])).length > 0;
     const token = newToken();
     const now = this.now();
@@ -144,8 +144,11 @@ export class AuthService {
   }
 
   // ---------- Connexion Google ----------
-  /** Connecte (ou crée) le compte correspondant au profil Google. L'e-mail doit être vérifié par Google. */
-  async googleLogin(g: GoogleProfile, meta: ReqMeta) {
+  /**
+   * Connecte le compte correspondant au profil Google. L'e-mail doit être vérifié par Google.
+   * Une première inscription ne crée rien tout de suite : un code est envoyé par e-mail et le compte n'est créé qu'à sa saisie.
+   */
+  async googleLogin(g: GoogleProfile, meta: ReqMeta, dest = '/compte'): Promise<{ session: Awaited<ReturnType<AuthService['openSession']>> } | { pending: { token: string; email: string } }> {
     this.limit(`google:ip:${meta.ip}`, 30, LOGIN_WINDOW);
     if (!g.emailVerified) throw new AppError(403, 'google_email_unverified', 'Votre adresse Google n\'est pas vérifiée.');
     const db = this.d.db;
@@ -155,13 +158,66 @@ export class AuthService {
       if (u) {
         await db.query('UPDATE users SET google_sub = $2, email_verified_at = COALESCE(email_verified_at, now()), updated_at = now() WHERE id = $1', [u.id, g.sub]);
       } else {
-        const id = newId();
-        await db.query("INSERT INTO users(id, email, email_verified_at, google_sub, first_name, last_name, locale) VALUES ($1,$2,now(),$3,$4,$5,'fr')", [id, g.email, g.sub, g.firstName.slice(0, 80), g.lastName.slice(0, 80)]);
-        u = (await db.query<UserRow>('SELECT * FROM users WHERE id = $1', [id]))[0]!;
+        return { pending: await this.startGoogleSignup(g, dest) };
       }
     }
     if (u.status !== 'active') throw new AppError(403, 'account_suspended', 'Ce compte est suspendu.');
-    return this.openSession(u, 'web', meta);
+    return { session: await this.openSession(u, 'web', meta) };
+  }
+
+  private async startGoogleSignup(g: GoogleProfile, dest: string): Promise<{ token: string; email: string }> {
+    const db = this.d.db;
+    await db.query('DELETE FROM google_signups WHERE email = $1 OR expires_at < $2', [g.email, this.now()]);
+    const token = newToken();
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await db.query('INSERT INTO google_signups(id, token_hash, sub, email, first_name, last_name, code_hash, dest, expires_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)',
+      [newId(), hashToken(token), g.sub, g.email, g.firstName.slice(0, 80), g.lastName.slice(0, 80), hashToken(`gs:${token}:${code}`), dest, new Date(this.now().getTime() + 10 * MIN)]);
+    try { await this.d.mailer.send(tpl.googleSignupCode('fr', g.email, code)); } catch { throw new AppError(502, 'send_failed', 'Envoi impossible pour le moment.'); }
+    return { token, email: g.email };
+  }
+
+  private async pendingSignup(token: string | undefined) {
+    if (!token) throw new AppError(400, 'invalid_code', 'Code invalide ou expiré.');
+    const row = (await this.d.db.query<{ id: string; sub: string; email: string; first_name: string; last_name: string; code_hash: string; dest: string; attempts: number; expires_at: Date }>(
+      'SELECT id, sub, email, first_name, last_name, code_hash, dest, attempts, expires_at FROM google_signups WHERE token_hash = $1', [hashToken(token)]))[0];
+    if (!row || new Date(row.expires_at).getTime() <= this.now().getTime()) throw new AppError(400, 'invalid_code', 'Code invalide ou expiré.');
+    return row;
+  }
+
+  /** Adresse en attente de confirmation (pour l'afficher dans l'écran de saisie du code). */
+  async googlePendingEmail(token: string | undefined): Promise<string> { return (await this.pendingSignup(token)).email; }
+
+  async googleConfirm(token: string | undefined, code: string, meta: ReqMeta) {
+    this.limit(`gsignup:ip:${meta.ip}`, 20, HOUR);
+    const p = await this.pendingSignup(token);
+    if (p.attempts >= 5) throw new AppError(429, 'too_many_requests', 'Trop de tentatives. Demandez un nouveau code.');
+    if (p.code_hash !== hashToken(`gs:${token}:${code}`)) {
+      await this.d.db.query('UPDATE google_signups SET attempts = attempts + 1 WHERE id = $1', [p.id]);
+      throw new AppError(400, 'invalid_code', 'Code invalide ou expiré.');
+    }
+    // Usage unique, même en cas de requêtes simultanées.
+    const claimed = await this.d.db.query('DELETE FROM google_signups WHERE id = $1 RETURNING id', [p.id]);
+    if (!claimed[0]) throw new AppError(400, 'invalid_code', 'Code invalide ou expiré.');
+    const db = this.d.db;
+    let u = (await db.query<UserRow>('SELECT * FROM users WHERE google_sub = $1 OR email = $2', [p.sub, p.email]))[0];
+    if (u) {
+      await db.query('UPDATE users SET google_sub = COALESCE(google_sub, $2), email_verified_at = COALESCE(email_verified_at, now()), updated_at = now() WHERE id = $1', [u.id, p.sub]);
+    } else {
+      const id = newId();
+      await db.query("INSERT INTO users(id, email, email_verified_at, google_sub, first_name, last_name, locale) VALUES ($1,$2,now(),$3,$4,$5,'fr')", [id, p.email, p.sub, p.first_name, p.last_name]);
+      u = (await db.query<UserRow>('SELECT * FROM users WHERE id = $1', [id]))[0]!;
+    }
+    if (u.status !== 'active') throw new AppError(403, 'account_suspended', 'Ce compte est suspendu.');
+    return { session: await this.openSession(u, 'web', meta), dest: p.dest };
+  }
+
+  async googleResend(token: string | undefined, meta: ReqMeta): Promise<void> {
+    this.limit(`gsignup:resend:ip:${meta.ip}`, 10, HOUR);
+    const p = await this.pendingSignup(token);
+    this.limit(`gsignup:resend:${p.email}`, 3, HOUR);
+    const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
+    await this.d.db.query('UPDATE google_signups SET code_hash = $2, attempts = 0, expires_at = $3 WHERE id = $1', [p.id, hashToken(`gs:${token}:${code}`), new Date(this.now().getTime() + 10 * MIN)]);
+    try { await this.d.mailer.send(tpl.googleSignupCode('fr', p.email, code)); } catch { throw new AppError(502, 'send_failed', 'Envoi impossible pour le moment.'); }
   }
 
   /** Retrouve la session (cookie ou Bearer). Renvoie null si absente, expirée, révoquée ou compte suspendu. */

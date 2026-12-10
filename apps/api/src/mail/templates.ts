@@ -20,6 +20,15 @@ export function verifyEmail(locale: Locale, to: string, link: string): Mail {
     es: { subject: 'Confirma tu dirección de correo', text: `Bienvenido a Mwinda Market.\nConfirma tu dirección de correo: ${link}\nEste enlace es válido durante 24 horas.` },
   });
 }
+export function googleSignupCode(locale: Locale, to: string, code: string): Mail {
+  return pick(locale, to, {
+    fr: { subject: `Votre code de confirmation : ${code}`, text: `Bienvenue sur Mwinda Market.\nVotre code de confirmation est : ${code}\nIl est valable 10 minutes. Ne le partagez avec personne. Si vous n'êtes pas à l'origine de cette inscription, ignorez ce message.` },
+    en: { subject: `Your confirmation code: ${code}`, text: `Welcome to Mwinda Market.\nYour confirmation code is: ${code}\nIt is valid for 10 minutes. Do not share it. If you didn't start this sign-up, ignore this message.` },
+    sw: { subject: `Msimbo wako wa uthibitisho: ${code}`, text: `Karibu Mwinda Market.\nMsimbo wako wa uthibitisho ni: ${code}\nUnatumika kwa dakika 10. Usimshirikishe mtu yeyote. Kama hukuanzisha usajili huu, puuza ujumbe huu.` },
+    zh: { subject: `您的验证码：${code}`, text: `欢迎来到 Mwinda Market。\n您的验证码是：${code}\n10 分钟内有效，请勿告诉任何人。如果不是您本人注册，请忽略此邮件。` },
+    es: { subject: `Tu código de confirmación: ${code}`, text: `Bienvenido a Mwinda Market.\nTu código de confirmación es: ${code}\nEs válido durante 10 minutos. No lo compartas. Si no iniciaste este registro, ignora este mensaje.` },
+  });
+}
 export function accountExists(locale: Locale, to: string, loginLink: string, resetLink: string): Mail {
   return pick(locale, to, {
     fr: { subject: 'Vous avez déjà un compte', text: `Quelqu'un a tenté de créer un compte avec cette adresse, mais un compte existe déjà.\nSe connecter : ${loginLink}\nMot de passe oublié ? ${resetLink}\nSi ce n'était pas vous, ignorez ce message.` },

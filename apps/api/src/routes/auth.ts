@@ -89,6 +89,7 @@ export async function authRoutes(app: FastifyInstance, deps: AuthDeps): Promise<
 
     // Connexion Google : /start redirige vers Google, /callback ouvre la session puis renvoie vers le site.
     const GCOOKIE = 'stm_oauth';
+    const GSIGNUP = 'stm_gsignup';
     r.get('/auth/google/start', async (req, reply) => {
       if (!deps.google) throw new AppError(404, 'not_found', 'Connexion Google indisponible.');
       const { next } = parse(z.object({ next: z.string().max(200).optional() }), req.query);
@@ -106,15 +107,31 @@ export async function authRoutes(app: FastifyInstance, deps: AuthDeps): Promise<
       if (q.error || !q.code || !state || !verifier || q.state !== state) return fail(q.error === 'access_denied' ? 'annule' : 'erreur');
       try {
         const profile = await deps.google.exchange(q.code, verifier);
-        const s = await svc.googleLogin(profile, meta(req));
-        setCookie(reply, s.token, s.expiresAt, s.admin);
+        const dest64v = dest64 ? Buffer.from(dest64, 'base64url').toString() : '/compte';
+        const dest = dest64v.startsWith('/') && !dest64v.startsWith('//') ? dest64v : '/compte';
+        const res = await svc.googleLogin(profile, meta(req), dest);
         reply.clearCookie(GCOOKIE, { path: '/' });
-        const dest = dest64 ? Buffer.from(dest64, 'base64url').toString() : '/compte';
-        return reply.redirect(dest.startsWith('/') && !dest.startsWith('//') ? dest : '/compte', 302);
+        if ('pending' in res) {
+          // Première inscription : aucun compte ni session tant que le code reçu par e-mail n'est pas saisi.
+          reply.setCookie(GSIGNUP, res.pending.token, { httpOnly: true, secure, sameSite: 'lax', path: '/', maxAge: 900 });
+          return reply.redirect('/?google=code', 302);
+        }
+        setCookie(reply, res.session.token, res.session.expiresAt, res.session.admin);
+        return reply.redirect(dest, 302);
       } catch (e) {
         return fail(e instanceof AppError && e.code === 'account_suspended' ? 'suspendu' : 'erreur');
       }
     });
+
+    r.get('/auth/google/pending', async (req) => ({ email: await svc.googlePendingEmail(req.cookies?.[GSIGNUP]) }));
+    r.post('/auth/google/confirm', async (req, reply) => {
+      const { code } = parse(z.object({ code: z.string().regex(/^\d{6}$/) }), req.body);
+      const r2 = await svc.googleConfirm(req.cookies?.[GSIGNUP], code, meta(req));
+      reply.clearCookie(GSIGNUP, { path: '/' });
+      setCookie(reply, r2.session.token, r2.session.expiresAt, r2.session.admin);
+      return { user: r2.session.user, dest: r2.dest };
+    });
+    r.post('/auth/google/resend', async (req) => { await svc.googleResend(req.cookies?.[GSIGNUP], meta(req)); return OK; });
 
     r.post('/auth/logout', { preHandler: authenticate }, async (req, reply) => {
       await svc.logout(req.auth!.sessionId);

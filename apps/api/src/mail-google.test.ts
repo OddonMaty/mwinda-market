@@ -103,15 +103,45 @@ describe('E-mails et connexion Google', () => {
     return call('GET', `/auth/google/callback?code=${code}&state=${stateOverride ?? state}`, { cookie: `stm_oauth=${cookie.value}` });
   }
 
-  it('Google : crée le compte (e-mail vérifié), ouvre la session, retourne à la page demandée', async () => {
+  it('Google : première inscription = code par e-mail, compte créé seulement après saisie du code', async () => {
     const r = await loginWithGoogle();
     assert.equal(r.status, 302);
-    assert.equal(r.res.headers.location, '/commande');
-    const sc = r.cookies.find((c) => c.name === 'stm_session')!;
+    assert.equal(r.res.headers.location, '/?google=code');
+    assert.equal(r.cookies.find((c) => c.name === 'stm_session'), undefined);
+    assert.equal((await db.query('SELECT 1 FROM users WHERE email = $1', ['new.google@example.com'])).length, 0);
+    const pend = `stm_gsignup=${r.cookies.find((c) => c.name === 'stm_gsignup')!.value}`;
+    assert.equal((await call('GET', '/auth/google/pending', { cookie: pend })).json.email, 'new.google@example.com');
+    const code = /(\d{6})/.exec(mailer.last('new.google@example.com')!.text)![1]!;
+    const wrong = code === '000000' ? '111111' : '000000';
+    assert.equal((await call('POST', '/auth/google/confirm', { cookie: pend, body: { code: wrong } })).status, 400);
+    assert.equal((await call('POST', '/auth/google/confirm', { body: { code } })).status, 400); // sans cookie
+    const ok = await call('POST', '/auth/google/confirm', { cookie: pend, body: { code } });
+    assert.equal(ok.status, 200, JSON.stringify(ok.json));
+    assert.equal(ok.json.dest, '/commande');
+    const sc = ok.cookies.find((c) => c.name === 'stm_session')!;
     const me = (await call('GET', '/auth/me', { cookie: `stm_session=${sc.value}` })).json.user;
     assert.equal(me.email, 'new.google@example.com');
     assert.equal(me.emailVerified, true);
     assert.equal(me.firstName, 'Grace');
+    assert.equal((await call('POST', '/auth/google/confirm', { cookie: pend, body: { code } })).status, 400); // usage unique
+    // Au retour, le compte existe : connexion directe, sans nouveau code.
+    const again = await loginWithGoogle();
+    assert.equal(again.res.headers.location, '/commande');
+    assert.ok(again.cookies.find((c) => c.name === 'stm_session'));
+  });
+
+  it('Google : 5 mauvais codes bloquent la tentative ; un nouveau code la relance', async () => {
+    profile = { sub: 'g-9', email: 'brute@example.com', emailVerified: true, firstName: 'B', lastName: 'F' };
+    const r = await loginWithGoogle();
+    const pend = `stm_gsignup=${r.cookies.find((c) => c.name === 'stm_gsignup')!.value}`;
+    const code = /(\d{6})/.exec(mailer.last('brute@example.com')!.text)![1]!;
+    const wrong = code === '000000' ? '111111' : '000000';
+    for (let i = 0; i < 5; i++) await call('POST', '/auth/google/confirm', { cookie: pend, body: { code: wrong } });
+    assert.equal((await call('POST', '/auth/google/confirm', { cookie: pend, body: { code } })).status, 429);
+    assert.equal((await call('POST', '/auth/google/resend', { cookie: pend })).status, 200);
+    const code2 = /(\d{6})/.exec(mailer.last('brute@example.com')!.text)![1]!;
+    assert.equal((await call('POST', '/auth/google/confirm', { cookie: pend, body: { code: code2 } })).status, 200);
+    profile = { sub: 'g-1', email: 'new.google@example.com', emailVerified: true, firstName: 'Grace', lastName: 'Hopper' };
   });
 
   it('Google : rattache un compte existant de même e-mail ; reconnaît le compte au retour', async () => {
