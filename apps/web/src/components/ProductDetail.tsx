@@ -10,6 +10,7 @@ import { Price } from './Locale';
 import { useCart } from './CartProvider';
 import { useChat } from './Chat';
 import { Countdown } from './Countdown';
+import { DeliveryInfo } from './DeliveryInfo';
 import { NavButton } from './NavButton';
 import { ProductCard, Stars } from './ProductCard';
 
@@ -80,6 +81,8 @@ export function ProductDetail({ product, related, now }: { product: Product; rel
               <Countdown />
             </div>
           </div>
+
+          <DeliveryInfo delivery={product.delivery} />
 
           <div className="product-details">
             <div className="detail-item">

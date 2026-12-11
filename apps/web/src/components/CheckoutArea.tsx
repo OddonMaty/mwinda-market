@@ -164,6 +164,7 @@ export function CheckoutArea() {
             </ul>
             <div className="grid gap-1.5 border-t pt-3 text-sm">
               <div className="flex justify-between text-muted-foreground"><span>Sous-total</span><span><Price usd={cart.subtotal} local={false} /></span></div>
+              <div className="flex justify-between text-muted-foreground"><span>Livraison</span><span>Selon la boutique</span></div>
               <div className="flex items-baseline justify-between"><b>Total</b><b className="text-lg"><Price usd={cart.subtotal} /></b></div>
             </div>
             <Button size="lg" className="w-full" disabled={busy || !loaded} onClick={() => void place()}>
@@ -171,7 +172,8 @@ export function CheckoutArea() {
             </Button>
             <ul className="grid gap-1.5 text-xs text-muted-foreground">
               <li className="flex items-center gap-2"><ShieldCheck className="size-3.5 shrink-0 text-primary" />Paiement sécurisé, vos données bancaires ne transitent pas par nos serveurs</li>
-              <li className="flex items-center gap-2"><Truck className="size-3.5 shrink-0 text-primary" />Suivi de commande dans Mon compte</li>
+              <li className="flex items-center gap-2"><Truck className="size-3.5 shrink-0 text-primary" />Zones, délais et frais : voir la fiche de chaque produit</li>
+              <li className="flex items-center gap-2"><Check className="size-3.5 shrink-0 text-primary" />Suivi de commande dans Mon compte</li>
             </ul>
           </CardContent>
         </Card>

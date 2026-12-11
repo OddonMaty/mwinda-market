@@ -39,7 +39,14 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 const slugify = (s: string): string =>
   s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'boutique';
 
-interface ProductRow { certified?: boolean; shop_name?: string; shop_slug?: string; shop_country?: string | null; shop_country_name?: string | null; shop_city?: string | null; shop_city_slug?: string | null; rating?: string; reviews?: number; sku?: string | null; tags?: string[]; id: string; shop_id: string; name: string; description: string; price_usd: string; original_price_usd: string | null; department: string; category: string; colors: string[]; sizes: string[]; in_stock: boolean; status: string; created_at: Date }
+interface DeliveryCols { delivery_zones?: string | null; delivery_days_min?: number | null; delivery_days_max?: number | null; delivery_fee_usd?: string | null; delivery_note?: string | null }
+/** Conditions de livraison d'une boutique ; null tant que le vendeur n'a rien renseigné. */
+export function deliveryDto(r: DeliveryCols) {
+  const d = { zones: r.delivery_zones ?? null, daysMin: r.delivery_days_min ?? null, daysMax: r.delivery_days_max ?? null, feeUsd: r.delivery_fee_usd == null ? null : Number(r.delivery_fee_usd), note: r.delivery_note ?? null };
+  return d.zones || d.daysMin != null || d.daysMax != null || d.feeUsd != null || d.note ? d : null;
+}
+
+interface ProductRow extends DeliveryCols { certified?: boolean; shop_name?: string; shop_slug?: string; shop_country?: string | null; shop_country_name?: string | null; shop_city?: string | null; shop_city_slug?: string | null; rating?: string; reviews?: number; sku?: string | null; tags?: string[]; id: string; shop_id: string; name: string; description: string; price_usd: string; original_price_usd: string | null; department: string; category: string; colors: string[]; sizes: string[]; in_stock: boolean; status: string; created_at: Date }
 
 export class CommerceService {
   constructor(private db: Db, private store?: ImageStore, private notify?: Notifier) {}
@@ -52,18 +59,19 @@ export class CommerceService {
       rating: Number(p.rating ?? 0), reviews: p.reviews ?? 0, images: imgs, createdAt: p.created_at,
       certified: !!p.certified, shopName: p.shop_name ?? '', shopSlug: p.shop_slug ?? '',
       countryCode: p.shop_country ?? null, countryName: p.shop_country_name ?? null, city: p.shop_city ?? null, citySlug: p.shop_city_slug ?? null,
+      delivery: deliveryDto(p),
     };
   }
 
   /** Produits visibles par les acheteurs : actifs, d'une boutique active. */
   async listPublicProducts() {
-    const rows = await this.db.query<ProductRow>(`SELECT p.*, (s.is_official OR COALESCE(pl.certified, false)) AS certified, s.name AS shop_name, s.slug AS shop_slug, s.country_code AS shop_country, co.name AS shop_country_name, ci.name AS shop_city, ci.slug AS shop_city_slug FROM products p JOIN shops s ON s.id = p.shop_id LEFT JOIN countries co ON co.code = s.country_code LEFT JOIN cities ci ON ci.id = s.city_id LEFT JOIN plans pl ON pl.code = ${EFFECTIVE_PLAN_FOR('s.plan', 's.plan_expires_at')} WHERE p.status = 'active' AND s.status = 'active' ORDER BY p.id`);
+    const rows = await this.db.query<ProductRow>(`SELECT p.*, (s.is_official OR COALESCE(pl.certified, false)) AS certified, s.name AS shop_name, s.slug AS shop_slug, s.country_code AS shop_country, co.name AS shop_country_name, ci.name AS shop_city, ci.slug AS shop_city_slug, s.delivery_zones, s.delivery_days_min, s.delivery_days_max, s.delivery_fee_usd, s.delivery_note FROM products p JOIN shops s ON s.id = p.shop_id LEFT JOIN countries co ON co.code = s.country_code LEFT JOIN cities ci ON ci.id = s.city_id LEFT JOIN plans pl ON pl.code = ${EFFECTIVE_PLAN_FOR('s.plan', 's.plan_expires_at')} WHERE p.status = 'active' AND s.status = 'active' ORDER BY p.id`);
     const imgs = await this.images(rows.map((r) => r.id));
     return rows.map((r) => this.publicDto(r, imgs.get(r.id) ?? []));
   }
 
   async getPublicProduct(id: number) {
-    const rows = await this.db.query<ProductRow>(`SELECT p.*, (s.is_official OR COALESCE(pl.certified, false)) AS certified, s.name AS shop_name, s.slug AS shop_slug, s.country_code AS shop_country, co.name AS shop_country_name, ci.name AS shop_city, ci.slug AS shop_city_slug FROM products p JOIN shops s ON s.id = p.shop_id LEFT JOIN countries co ON co.code = s.country_code LEFT JOIN cities ci ON ci.id = s.city_id LEFT JOIN plans pl ON pl.code = ${EFFECTIVE_PLAN_FOR('s.plan', 's.plan_expires_at')} WHERE p.id = $1 AND p.status = 'active' AND s.status = 'active'`, [id]);
+    const rows = await this.db.query<ProductRow>(`SELECT p.*, (s.is_official OR COALESCE(pl.certified, false)) AS certified, s.name AS shop_name, s.slug AS shop_slug, s.country_code AS shop_country, co.name AS shop_country_name, ci.name AS shop_city, ci.slug AS shop_city_slug, s.delivery_zones, s.delivery_days_min, s.delivery_days_max, s.delivery_fee_usd, s.delivery_note FROM products p JOIN shops s ON s.id = p.shop_id LEFT JOIN countries co ON co.code = s.country_code LEFT JOIN cities ci ON ci.id = s.city_id LEFT JOIN plans pl ON pl.code = ${EFFECTIVE_PLAN_FOR('s.plan', 's.plan_expires_at')} WHERE p.id = $1 AND p.status = 'active' AND s.status = 'active'`, [id]);
     if (!rows[0]) throw new AppError(404, 'not_found', 'Produit introuvable.');
     return this.publicDto(rows[0], (await this.images([rows[0].id])).get(rows[0].id) ?? []);
   }
@@ -85,8 +93,8 @@ export class CommerceService {
   // ---------- Boutique publique ----------
   /** Page publique d'une boutique active : présentation + ses produits visibles. */
   async getPublicShop(slug: string) {
-    const rows = await this.db.query<{ id: string; name: string; slug: string; description: string | null; is_official: boolean; certified: boolean; city: string | null; country_name: string | null; created_at: Date; whatsapp: string | null }>(
-      `SELECT s.id, s.name, s.slug, s.description, s.is_official, (s.is_official OR COALESCE(pl.certified, false)) AS certified, ci.name AS city, co.name AS country_name, s.created_at, s.whatsapp
+    const rows = await this.db.query<{ id: string; name: string; slug: string; description: string | null; is_official: boolean; certified: boolean; city: string | null; country_name: string | null; created_at: Date; whatsapp: string | null } & DeliveryCols>(
+      `SELECT s.id, s.name, s.slug, s.description, s.is_official, (s.is_official OR COALESCE(pl.certified, false)) AS certified, ci.name AS city, co.name AS country_name, s.created_at, s.whatsapp, s.delivery_zones, s.delivery_days_min, s.delivery_days_max, s.delivery_fee_usd, s.delivery_note
          FROM shops s LEFT JOIN cities ci ON ci.id = s.city_id LEFT JOIN countries co ON co.code = s.country_code
          LEFT JOIN plans pl ON pl.code = ${EFFECTIVE_PLAN_FOR('s.plan', 's.plan_expires_at')}
         WHERE s.slug = $1 AND s.status = 'active'`, [slug]);
@@ -97,7 +105,7 @@ export class CommerceService {
       [s.id, s.certified, s.name, s.country_name, s.city, s.slug]);
     const imgs = await this.images(prods.map((r) => r.id));
     return {
-      shop: { name: s.name, slug: s.slug, description: s.description, certified: s.certified, official: s.is_official, city: s.city, country: s.country_name, since: s.created_at, whatsapp: s.whatsapp },
+      shop: { name: s.name, slug: s.slug, description: s.description, certified: s.certified, official: s.is_official, city: s.city, country: s.country_name, since: s.created_at, whatsapp: s.whatsapp, delivery: deliveryDto(s) },
       products: prods.map((r) => this.publicDto(r, imgs.get(r.id) ?? [])),
     };
   }
@@ -284,8 +292,8 @@ export class CommerceService {
 
   // ---------- Boutique de la boutique ----------
   async getShop(userId: string) {
-    const r = await this.db.query<{ id: string; name: string; slug: string; phone: string | null; whatsapp: string | null; notify_whatsapp: boolean; description: string | null; plan: string; plan_expires_at: Date | null; status: string; is_official: boolean; country_code: string | null; city: string | null; reject_reason: string | null }>(
-      `SELECT s.id, s.name, s.slug, s.phone, s.whatsapp, s.notify_whatsapp, s.description, s.plan, s.plan_expires_at, s.status, s.is_official, s.country_code, c.name AS city, s.reject_reason
+    const r = await this.db.query<{ id: string; name: string; slug: string; phone: string | null; whatsapp: string | null; notify_whatsapp: boolean; description: string | null; plan: string; plan_expires_at: Date | null; status: string; is_official: boolean; country_code: string | null; city: string | null; reject_reason: string | null } & DeliveryCols>(
+      `SELECT s.id, s.name, s.slug, s.phone, s.whatsapp, s.notify_whatsapp, s.description, s.plan, s.plan_expires_at, s.status, s.is_official, s.country_code, c.name AS city, s.reject_reason, s.delivery_zones, s.delivery_days_min, s.delivery_days_max, s.delivery_fee_usd, s.delivery_note
          FROM shops s LEFT JOIN cities c ON c.id = s.city_id WHERE s.owner_id = $1`, [userId]);
     const s = r[0];
     if (!s) return null;
@@ -294,7 +302,7 @@ export class CommerceService {
     const used = await this.db.query<{ n: string }>("SELECT count(*) AS n FROM products WHERE shop_id = $1 AND status = 'active'", [s.id]);
     const pending = await this.db.query<{ plan: string }>("SELECT plan FROM plan_requests WHERE shop_id = $1 AND status = 'pending' ORDER BY created_at DESC LIMIT 1", [s.id]);
     return {
-      id: s.id, name: s.name, slug: s.slug, phone: s.phone, whatsapp: s.whatsapp, notifyWhatsapp: s.notify_whatsapp, description: s.description, status: s.status, rejectReason: s.reject_reason, isOfficial: s.is_official, countryCode: s.country_code, city: s.city,
+      id: s.id, name: s.name, slug: s.slug, phone: s.phone, whatsapp: s.whatsapp, notifyWhatsapp: s.notify_whatsapp, description: s.description, status: s.status, rejectReason: s.reject_reason, isOfficial: s.is_official, countryCode: s.country_code, city: s.city, delivery: deliveryDto(s),
       plan: plan.code, planName: plan.name, certified: s.is_official || plan.certified, planExpiresAt: s.plan_expires_at, commissionBps: s.is_official ? 0 : plan.commission_bps,
       maxProducts: plan.max_products, productCount: Number(used[0]?.n ?? 0), pendingPlan: pending[0]?.plan ?? null,
     };
@@ -324,10 +332,15 @@ export class CommerceService {
     throw new AppError(409, 'slug_taken', 'Nom de boutique indisponible.');
   }
 
-  async updateShop(userId: string, b: { name?: string; phone?: string; whatsapp?: string | null; notifyWhatsapp?: boolean; description?: string }) {
+  async updateShop(userId: string, b: { name?: string; phone?: string; whatsapp?: string | null; notifyWhatsapp?: boolean; description?: string; delivery?: { zones: string | null; daysMin: number | null; daysMax: number | null; feeUsd: number | null; note: string | null } }) {
     const s = await this.getShop(userId);
     if (!s) throw new AppError(403, 'no_shop', 'Créez votre boutique d’abord.');
     await this.db.query('UPDATE shops SET name = COALESCE($2, name), phone = COALESCE($3, phone), description = COALESCE($4, description), whatsapp = CASE WHEN $5 THEN $6 ELSE whatsapp END, notify_whatsapp = COALESCE($7, notify_whatsapp) WHERE id = $1', [s.id, b.name?.trim() ?? null, b.phone ?? null, b.description ?? null, b.whatsapp !== undefined, b.whatsapp ?? null, b.notifyWhatsapp ?? null]);
+    if (b.delivery) {
+      const d = b.delivery;
+      const [lo, hi] = d.daysMin != null && d.daysMax != null && d.daysMin > d.daysMax ? [d.daysMax, d.daysMin] : [d.daysMin, d.daysMax];
+      await this.db.query('UPDATE shops SET delivery_zones = $2, delivery_days_min = $3, delivery_days_max = $4, delivery_fee_usd = $5, delivery_note = $6 WHERE id = $1', [s.id, d.zones?.trim() || null, lo, hi, d.feeUsd, d.note?.trim() || null]);
+    }
     return (await this.getShop(userId))!;
   }
 

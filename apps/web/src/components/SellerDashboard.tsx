@@ -13,7 +13,7 @@ import { PhotoPicker } from './PhotoPicker';
 import { SellerWallet } from './SellerWallet';
 import { Badge, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, DashboardShell, Empty, Field, PageLoader, WelcomeDialog, Input, PageHeading, Select, StatCard, Table, Td, Textarea, Th, type NavGroup } from './ui';
 
-interface Shop { rejectReason?: string | null; certified: boolean; id: string; name: string; description?: string | null; phone?: string | null; whatsapp?: string | null; notifyWhatsapp?: boolean; isOfficial: boolean; status: string; countryCode: string | null; city: string | null; plan: string; planName: string; planExpiresAt: string | null; commissionBps: number; maxProducts: number | null; productCount: number; pendingPlan: string | null }
+interface Shop { delivery?: { zones: string | null; daysMin: number | null; daysMax: number | null; feeUsd: number | null; note: string | null } | null; rejectReason?: string | null; certified: boolean; id: string; name: string; description?: string | null; phone?: string | null; whatsapp?: string | null; notifyWhatsapp?: boolean; isOfficial: boolean; status: string; countryCode: string | null; city: string | null; plan: string; planName: string; planExpiresAt: string | null; commissionBps: number; maxProducts: number | null; productCount: number; pendingPlan: string | null }
 interface Stats { salesUsd: number; commissionUsd: number; netUsd: number; inProgressUsd: number; pendingLines: number; deliveredLines: number }
 interface SProduct { id: number; name: string; description: string; priceUsd: number; originalPriceUsd: number | null; department: string; category: string; colors: string[]; sizes: string[]; inStock: boolean; images: string[] }
 interface SOrder { number: string; status: string; createdAt: string; customer: string; city: string; phone: string; address: string; totalUsd: number; commissionUsd: number; netUsd: number; items: { name: string; quantity: number; unitPriceUsd: number; color: string; size: string }[] }
@@ -80,7 +80,12 @@ export function SellerDashboard() {
   async function saveShop(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
-    const r = await api('/seller/shop', { method: 'PATCH', body: { name: String(f.get('name')).trim(), phone: String(f.get('phone') ?? '').replace(/[\s.-]/g, '') || undefined, whatsapp: String(f.get('whatsapp') ?? '').replace(/[\s.-]/g, '') || null, notifyWhatsapp: !!f.get('notifyWhatsapp'), description: String(f.get('description')).trim() } });
+    const r = await api('/seller/shop', { method: 'PATCH', body: { name: String(f.get('name')).trim(), phone: String(f.get('phone') ?? '').replace(/[\s.-]/g, '') || undefined, whatsapp: String(f.get('whatsapp') ?? '').replace(/[\s.-]/g, '') || null, notifyWhatsapp: !!f.get('notifyWhatsapp'), description: String(f.get('description')).trim(),
+      delivery: (() => {
+        const n = (k: string) => { const v = String(f.get(k) ?? '').trim(); return v === '' ? null : Number(v); };
+        const mode = String(f.get('feeMode'));
+        return { zones: String(f.get('zones') ?? '').trim() || null, daysMin: n('daysMin'), daysMax: n('daysMax') ?? n('daysMin'), feeUsd: mode === 'free' ? 0 : mode === 'fixed' ? (n('fee') ?? 0) : null, note: String(f.get('deliveryNote') ?? '').trim() || null };
+      })() } });
     if (!r.ok) return notify(r.data.message ?? errorMessage(r.data.code));
     await load();
     notify('Boutique mise à jour');
@@ -292,12 +297,25 @@ export function SellerDashboard() {
           <Card>
             <CardHeader><CardTitle>Informations de la boutique</CardTitle><CardDescription>Localisation : {shop.city ?? 'ville non précisée'}{shop.countryCode ? ` (${shop.countryCode})` : ''}</CardDescription></CardHeader>
             <CardContent>
-              <form className="grid gap-4" onSubmit={saveShop} key={shop.name + shop.description + shop.phone + shop.whatsapp + shop.notifyWhatsapp}>
+              <form className="grid gap-4" onSubmit={saveShop} key={shop.name + shop.description + shop.phone + shop.whatsapp + shop.notifyWhatsapp + JSON.stringify(shop.delivery)}>
                 <Field label="Nom de la boutique *"><Input name="name" defaultValue={shop.name} required /></Field>
                 <Field label="Téléphone"><Input type="tel" name="phone" defaultValue={shop.phone ?? ''} /></Field>
                 <Field label="Numéro WhatsApp" hint="Avec l’indicatif (+243…) — vos alertes de commande et de retrait y sont envoyées"><Input type="tel" name="whatsapp" defaultValue={shop.whatsapp ?? ''} /></Field>
                 <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="notifyWhatsapp" defaultChecked={shop.notifyWhatsapp ?? true} />Recevoir les notifications sur WhatsApp</label>
                 <Field label="Description"><Textarea name="description" rows={3} defaultValue={shop.description ?? ''} /></Field>
+                <div className="grid gap-4 rounded-xl border bg-muted/30 p-4">
+                  <div><b className="text-sm">Livraison</b><p className="text-xs text-muted-foreground">Ces conditions sont affichées aux acheteurs sur vos produits et votre page boutique.</p></div>
+                  <Field label="Zones desservies" hint="Villes ou quartiers où vous livrez"><Textarea name="zones" rows={2} defaultValue={shop.delivery?.zones ?? ''} placeholder="Bukavu, Goma…" /></Field>
+                  <div className="grid grid-cols-2 gap-3">
+                    <Field label="Délai minimum (jours)"><Input type="number" inputMode="numeric" min={0} max={90} name="daysMin" defaultValue={shop.delivery?.daysMin ?? ''} /></Field>
+                    <Field label="Délai maximum (jours)"><Input type="number" inputMode="numeric" min={0} max={90} name="daysMax" defaultValue={shop.delivery?.daysMax ?? ''} /></Field>
+                  </div>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <Field label="Frais de livraison"><Select name="feeMode" defaultValue={shop.delivery?.feeUsd == null ? 'tbd' : shop.delivery.feeUsd === 0 ? 'free' : 'fixed'}><option value="tbd">À convenir avec l’acheteur</option><option value="free">Livraison gratuite</option><option value="fixed">Montant fixe</option></Select></Field>
+                    <Field label="Montant fixe (USD)"><Input type="number" inputMode="decimal" min={0} step="0.5" name="fee" defaultValue={shop.delivery?.feeUsd ? shop.delivery.feeUsd : ''} /></Field>
+                  </div>
+                  <Field label="Précisions" hint="Optionnel : retrait en boutique, appel avant livraison…"><Textarea name="deliveryNote" rows={2} defaultValue={shop.delivery?.note ?? ''} /></Field>
+                </div>
                 <div><Button type="submit">Enregistrer</Button></div>
               </form>
             </CardContent>

@@ -23,7 +23,8 @@ const OrderBody = z.object({
 });
 const AddressBody = z.object({ label: z.string().trim().max(60).optional(), city: text(80), address: text(500), phone });
 const ShopBody = z.object({ name: text(100), phone: phone.optional(), whatsapp: phone.optional(), description: z.string().trim().max(1000).optional(), citySlug: z.string().max(100).optional(), countryCode: z.string().length(2).toUpperCase().optional() });
-const ShopPatch = z.object({ name: text(100).optional(), phone: phone.optional(), whatsapp: phone.nullable().optional(), notifyWhatsapp: z.boolean().optional(), description: z.string().trim().max(1000).optional() });
+const ShopPatch = z.object({ name: text(100).optional(), phone: phone.optional(), whatsapp: phone.nullable().optional(), notifyWhatsapp: z.boolean().optional(), description: z.string().trim().max(1000).optional(),
+  delivery: z.object({ zones: z.string().trim().max(500).nullable(), daysMin: z.number().int().min(0).max(90).nullable(), daysMax: z.number().int().min(0).max(90).nullable(), feeUsd: z.number().min(0).max(1000).nullable(), note: z.string().trim().max(500).nullable() }).optional() });
 const ProductBody = z.object({
   name: text(200), description: text(5000), priceUsd: z.number().positive().max(1_000_000), originalPriceUsd: z.number().positive().max(1_000_000).nullable().optional(),
   department: z.enum(DEPARTMENT_SLUGS), category: text(80), colors: list, sizes: list, inStock: z.boolean().default(true), images: z.array(imageUrl).max(5).default([]),

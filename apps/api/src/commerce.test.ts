@@ -408,6 +408,20 @@ describe('Boutiques, produits, commandes', () => {
     assert.equal((await call('PATCH', '/admin/countries/KE', { cookie: a.cookie, body: { active: false } })).status, 200);
     assert.equal((await call('POST', '/seller/shop', { cookie: await user(), body: { name: 'Hors service', countryCode: 'KE' } })).status, 400);
   });
+  it('le vendeur renseigne ses conditions, visibles sur la boutique et les produits', async () => {
+    const c = await user();
+    const shop = await openShop({ cookie: c, body: { name: 'Livraison Express', citySlug: 'bukavu' } });
+    assert.equal(shop.json.shop.delivery, null);
+    const d = { zones: 'Bukavu, Goma', daysMin: 5, daysMax: 2, feeUsd: 3.5, note: 'Appelez avant la livraison.' };
+    const r = await call('PATCH', '/seller/shop', { cookie: c, body: { delivery: d } });
+    assert.equal(r.status, 200, JSON.stringify(r.json));
+    assert.deepEqual(r.json.shop.delivery, { zones: 'Bukavu, Goma', daysMin: 2, daysMax: 5, feeUsd: 3.5, note: 'Appelez avant la livraison.' });
+    const pub = await call('GET', '/shops/livraison-express');
+    assert.equal(pub.json.shop.delivery.feeUsd, 3.5);
+    const p = await call('POST', '/seller/products', { cookie: c, body: PRODUCT });
+    assert.equal((await call('GET', `/products/${p.json.id}`)).json.product?.delivery?.zones ?? (await call('GET', `/products/${p.json.id}`)).json.delivery?.zones, 'Bukavu, Goma');
+    assert.equal((await call('PATCH', '/seller/shop', { cookie: c, body: { delivery: { ...d, daysMin: 200 } } })).status, 400);
+  });
 });
 
 describe('Validation des boutiques, messagerie, recherche, taux', () => {

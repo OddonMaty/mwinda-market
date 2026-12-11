@@ -5,6 +5,7 @@ import { ProductCard } from '../../../components/ProductCard';
 import { LocalDate } from '../../../components/LocalDate';
 import { Place } from '../../../components/Place';
 import { T } from '../../../components/I18n';
+import { DeliveryInfo } from '../../../components/DeliveryInfo';
 import { JsonLd } from '../../../components/JsonLd';
 import { getShop } from '../../../data/source';
 import { SITE, SITE_NAME, snippet } from '../../../seo';
@@ -49,6 +50,7 @@ export default async function ShopPage({ params }: Props) {
           </div>
           {shop.whatsapp && <a className="btn btn-outline" href={`https://wa.me/${shop.whatsapp.replace(/\D/g, '')}`} target="_blank" rel="noopener noreferrer"><i className="fab fa-whatsapp" /> WhatsApp</a>}
         </section>
+        <DeliveryInfo delivery={shop.delivery} />
         <h2 style={{ margin: '1.4rem 0 0.8rem', fontSize: '1.15rem' }}><T>Produits de la boutique</T> ({products.length})</h2>
         {products.length
           ? <div className="products-grid">{products.map((p) => <ProductCard key={p.id} product={p} now={now} />)}</div>
