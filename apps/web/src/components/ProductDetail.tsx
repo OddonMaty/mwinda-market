@@ -13,6 +13,8 @@ import { Countdown } from './Countdown';
 import { DeliveryInfo } from './DeliveryInfo';
 import { NavButton } from './NavButton';
 import { ProductCard, Stars } from './ProductCard';
+import { ProductReviews } from './ProductReviews';
+import { TrustBlock } from './TrustBlock';
 
 /** Fiche produit : même structure et mêmes interactions que l'ancien site. */
 export function ProductDetail({ product, related, fromShop = [], now }: { product: Product; related: Product[]; fromShop?: Product[]; now: number }) {
@@ -61,9 +63,13 @@ export function ProductDetail({ product, related, fromShop = [], now }: { produc
           {product.shopName && <p className="seller-line">Vendu par {product.shopSlug ? <Link href={`/boutique/${product.shopSlug}`}><b>{product.shopName}</b></Link> : <b>{product.shopName}</b>}{product.certified && <span className="badge-certified-inline"><i className="fas fa-check-circle" /> Boutique certifiée Mwinda</span>}</p>}
           {placeLabel(product, lang) && <p className="seller-place"><i className="fas fa-map-marker-alt" /> Expédié depuis <b>{placeLabel(product, lang)}</b></p>}
           <div className="product-rating">
-            <div className="stars"><Stars rating={product.rating} /></div>
-            <span><span className="review-count">{`(${product.reviews} avis)`}</span></span>
-            <button type="button" className="view-reviews">Voir tous les avis</button>
+            {product.reviews > 0 ? (
+              <>
+                <div className="stars"><Stars rating={product.rating} /></div>
+                <span><span className="review-count">{`${product.rating.toFixed(1)} · ${t('{0} avis', product.reviews)}`}</span></span>
+                <a href="#avis" className="view-reviews">{t('Voir tous les avis')}</a>
+              </>
+            ) : <a href="#avis" className="view-reviews">{t('Aucun avis pour le moment')}</a>}
           </div>
 
           <div className="product-price">
@@ -83,6 +89,7 @@ export function ProductDetail({ product, related, fromShop = [], now }: { produc
           </div>
 
           <DeliveryInfo delivery={product.delivery} />
+          <TrustBlock shopName={product.shopName} shopSlug={product.shopSlug} certified={product.certified} place={placeLabel(product, lang)} />
 
           <div className="product-details">
             <div className="detail-item">
@@ -170,6 +177,8 @@ export function ProductDetail({ product, related, fromShop = [], now }: { produc
           </div>
         </div>
       </div>
+
+      <ProductReviews productId={product.id} />
 
       {related.length > 0 && (
         <section className="related-products">

@@ -66,11 +66,12 @@ describe('Boutiques, produits, commandes', () => {
     assert.equal(Number(r[0]?.n), 19);
   });
 
-  it('catalogue public : sans connexion, produits actifs seulement, notes conservées', async () => {
+  it('catalogue public : sans connexion, produits actifs seulement, aucune fausse note', async () => {
     const all = (await call('GET', '/products')).json.products;
     assert.equal(all.length, 19);
     const p1 = all.find((p: { id: number }) => p.id === 1);
-    assert.equal(p1.rating, 4.5);
+    assert.equal(p1.rating, 0); // plus de note de démonstration : seuls de vrais avis comptent
+    assert.equal(p1.reviews, 0);
     assert.equal(p1.priceUsd, 650);
     assert.equal((await call('GET', '/products/1')).json.product.name, 'Vinova SmartPhone Pro 12');
     assert.equal((await call('GET', '/products/999999')).status, 404);
@@ -408,6 +409,33 @@ describe('Boutiques, produits, commandes', () => {
     assert.equal((await call('PATCH', '/admin/countries/KE', { cookie: a.cookie, body: { active: false } })).status, 200);
     assert.equal((await call('POST', '/seller/shop', { cookie: await user(), body: { name: 'Hors service', countryCode: 'KE' } })).status, 400);
   });
+  it('avis : réservés aux acheteurs livrés, un par produit, la moyenne suit', async () => {
+    const seller = await user();
+    await openShop({ cookie: seller, body: { name: 'Avis Shop', citySlug: 'bukavu' } });
+    const pid = (await call('POST', '/seller/products', { cookie: seller, body: PRODUCT })).json.id as number;
+    const buyer = await user();
+    const other = await user();
+    assert.equal((await call('PUT', `/products/${pid}/review`, { cookie: buyer, body: { rating: 5, comment: 'Top' } })).status, 403); // pas encore acheté
+    assert.equal((await call('GET', `/products/${pid}/review-eligibility`, { cookie: buyer })).json.canReview, false);
+    const o = await call('POST', '/orders', { cookie: buyer, body: { items: [{ id: pid, quantity: 1 }], ...SHIP } });
+    assert.equal(o.status, 201, JSON.stringify(o.json));
+    assert.equal((await call('PUT', `/products/${pid}/review`, { cookie: buyer, body: { rating: 5 } })).status, 403); // commande non livrée
+    await db.query("UPDATE order_items SET status = 'delivered' WHERE product_id = $1", [pid]);
+    assert.equal((await call('GET', `/products/${pid}/review-eligibility`, { cookie: buyer })).json.canReview, true);
+    assert.equal((await call('PUT', `/products/${pid}/review`, { cookie: other, body: { rating: 1 } })).status, 403); // autre compte
+    assert.equal((await call('PUT', `/products/${pid}/review`, { cookie: buyer, body: { rating: 6 } })).status, 400);
+    const r1 = await call('PUT', `/products/${pid}/review`, { cookie: buyer, body: { rating: 4, comment: 'Bon produit' } });
+    assert.equal(r1.status, 200, JSON.stringify(r1.json));
+    assert.equal(r1.json.summary.count, 1);
+    const r2 = await call('PUT', `/products/${pid}/review`, { cookie: buyer, body: { rating: 5, comment: 'Excellent' } }); // modifie son avis
+    assert.equal(r2.json.summary.count, 1);
+    assert.equal(r2.json.summary.average, 5);
+    assert.equal(r2.json.reviews[0].comment, 'Excellent');
+    const pub = await call('GET', `/products/${pid}`);
+    assert.equal(pub.json.product.rating, 5);
+    assert.equal(pub.json.product.reviews, 1);
+  });
+
   it('le vendeur renseigne ses conditions, visibles sur la boutique et les produits', async () => {
     const c = await user();
     const shop = await openShop({ cookie: c, body: { name: 'Livraison Express', citySlug: 'bukavu' } });

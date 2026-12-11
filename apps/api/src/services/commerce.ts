@@ -91,6 +91,39 @@ export class CommerceService {
     return rows.map((r) => ({ name: r.name, slug: r.slug, description: r.description, official: r.is_official, certified: r.certified, city: r.city, country: r.country_name, since: r.created_at, productCount: Number(r.n), categories: r.categories ?? [] }));
   }
 
+  // ---------- Avis clients ----------
+  /** Avis publics d'un produit : moyenne, répartition par note et derniers commentaires (prénom + initiale). */
+  async listReviews(productId: number) {
+    const rows = await this.db.query<{ id: string; rating: number; comment: string; created_at: Date; first_name: string; last_name: string }>(
+      `SELECT r.id, r.rating, r.comment, r.created_at, u.first_name, u.last_name FROM reviews r JOIN users u ON u.id = r.user_id WHERE r.product_id = $1 ORDER BY r.created_at DESC LIMIT 50`, [productId]);
+    const dist = await this.db.query<{ rating: number; n: string }>('SELECT rating, count(*) AS n FROM reviews WHERE product_id = $1 GROUP BY rating', [productId]);
+    const distribution = [5, 4, 3, 2, 1].map((k) => Number(dist.find((d) => d.rating === k)?.n ?? 0));
+    const count = distribution.reduce((a, b) => a + b, 0);
+    const average = count ? Math.round((distribution.reduce((s, n, i) => s + n * (5 - i), 0) / count) * 10) / 10 : 0;
+    return {
+      summary: { average, count, distribution },
+      reviews: rows.map((r) => ({ id: r.id, rating: r.rating, comment: r.comment, createdAt: r.created_at, author: `${r.first_name} ${r.last_name.slice(0, 1)}.`.trim(), verified: true })),
+    };
+  }
+
+  /** L'acheteur peut-il noter ce produit ? Oui s'il en a reçu un (commande livrée) ; son avis existant est renvoyé. */
+  async reviewEligibility(userId: string, productId: number) {
+    const bought = await this.db.query("SELECT 1 FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.user_id = $1 AND i.product_id = $2 AND i.status = 'delivered' LIMIT 1", [userId, productId]);
+    const mine = (await this.db.query<{ rating: number; comment: string }>('SELECT rating, comment FROM reviews WHERE product_id = $1 AND user_id = $2', [productId, userId]))[0] ?? null;
+    return { canReview: bought.length > 0, mine };
+  }
+
+  async saveReview(userId: string, productId: number, b: { rating: number; comment: string }) {
+    const prod = await this.db.query('SELECT 1 FROM products WHERE id = $1', [productId]);
+    if (!prod[0]) throw new AppError(404, 'not_found', 'Produit introuvable.');
+    if (!(await this.reviewEligibility(userId, productId)).canReview) throw new AppError(403, 'not_purchased', 'Seuls les acheteurs ayant reçu ce produit peuvent donner leur avis.');
+    await this.db.query(
+      `INSERT INTO reviews(id, product_id, user_id, rating, comment) VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (product_id, user_id) DO UPDATE SET rating = EXCLUDED.rating, comment = EXCLUDED.comment, updated_at = now()`, [newId(), productId, userId, b.rating, b.comment.trim()]);
+    await this.db.query('UPDATE products SET rating = COALESCE((SELECT round(avg(rating), 1) FROM reviews WHERE product_id = $1), 0), reviews = (SELECT count(*) FROM reviews WHERE product_id = $1) WHERE id = $1', [productId]);
+    return this.listReviews(productId);
+  }
+
   // ---------- Boutique publique ----------
   /** Page publique d'une boutique active : présentation + ses produits visibles. */
   async getPublicShop(slug: string) {

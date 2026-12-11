@@ -45,10 +45,12 @@ export function ProductCard({ product, now }: { product: Product; now: number })
         <p className="product-category">{product.category}</p>
         {placeLabel(product, lang) && <p className="product-place"><i className="fas fa-map-marker-alt" /> {placeLabel(product, lang)}</p>}
         <h3 className="product-name">{product.name}</h3>
-        <div className="product-rating">
-          <div className="stars"><Stars rating={product.rating} /></div>
-          <span className="review-count">({product.reviews})</span>
-        </div>
+        {product.reviews > 0 && (
+          <div className="product-rating">
+            <div className="stars"><Stars rating={product.rating} /></div>
+            <span className="review-count">({product.reviews})</span>
+          </div>
+        )}
         <div className="product-price">
           <span className="current-price"><Price usd={product.price} /></span>
           {product.originalPrice ? <span className="original-price"><Price usd={product.originalPrice} local={false} /></span> : null}

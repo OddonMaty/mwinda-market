@@ -52,6 +52,7 @@ export function commerceRoutes(r: FastifyInstance, { svc, translator, authentica
   });
 
   r.get('/products', async (_req, reply) => { reply.header('cache-control', 'public, max-age=0, s-maxage=30, stale-while-revalidate=300'); return { products: await svc.listPublicProducts() }; });
+  r.get('/products/:id/reviews', async (req, reply) => { reply.header('cache-control', 'public, max-age=0, s-maxage=15, stale-while-revalidate=120'); return svc.listReviews(Number(parse(IdParam, req.params).id)); });
   r.get('/products/:id', async (req, reply) => { reply.header('cache-control', 'public, max-age=0, s-maxage=30, stale-while-revalidate=300'); return { product: await svc.getPublicProduct(Number(parse(IdParam, req.params).id)) }; });
 
   r.get('/shops', async (req, reply) => {
@@ -141,6 +142,8 @@ export function commerceRoutes(r: FastifyInstance, { svc, translator, authentica
   r.put('/seller/products/:id', pre, async (req) => { await svc.updateProduct(user(req).id, Number(parse(IdParam, req.params).id), parse(ProductBody, req.body)); return { ok: true }; });
   r.delete('/seller/products/:id', pre, async (req) => { await svc.archiveProduct(user(req).id, Number(parse(IdParam, req.params).id)); return { ok: true }; });
   r.post('/seller/images', { preHandler: authenticate, bodyLimit: 2_300_000 }, async (req, reply) => reply.code(201).send(await svc.uploadImage(user(req).id, parse(UploadBody, req.body).data)));
+  r.get('/products/:id/review-eligibility', pre, async (req) => svc.reviewEligibility(user(req).id, Number(parse(IdParam, req.params).id)));
+  r.put('/products/:id/review', { ...pre, config: { rateLimit: { max: 20, timeWindow: '1 hour' } } }, async (req) => svc.saveReview(user(req).id, Number(parse(IdParam, req.params).id), parse(z.object({ rating: z.number().int().min(1).max(5), comment: z.string().trim().max(1000).default('') }), req.body)));
   r.get('/products/suggest', async (req) => ({ suggestions: await svc.suggest(parse(z.object({ q: z.string().trim().min(2).max(80) }), req.query).q) }));
   r.post('/conversations', pre, async (req, reply) => {
     const b = parse(z.object({ productId: z.coerce.number().int().positive(), message: text(1000) }), req.body);
