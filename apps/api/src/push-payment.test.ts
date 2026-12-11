@@ -64,7 +64,6 @@ describe('Notifications push et paiement', () => {
     const pid = (await call('POST', '/seller/products', { cookie: seller.cookie, body: P })).json.id as number;
     const buyer = await user();
     const ship = { items: [{ id: pid, quantity: 1 }], shippingPhone: '+243907261113', shippingCity: 'Bukavu', shippingAddress: 'Avenue du Lac' };
-    assert.equal((await call('POST', '/orders', { cookie: buyer.cookie, body: { ...ship, paymentMethod: 'mobile_money' } })).status, 400);
     const ok = await call('POST', '/orders', { cookie: buyer.cookie, body: { ...ship, paymentMethod: 'mobile_money', paymentProvider: 'M-Pesa', paymentPhone: '+243812345678' } });
     assert.equal(ok.status, 201, JSON.stringify(ok.json));
     const toSeller = push.sent.filter((p) => p.userId === seller.id);

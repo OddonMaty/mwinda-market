@@ -39,11 +39,15 @@ export class Saspay {
       });
     } catch { throw new AppError(502, 'payment_provider_unreachable', 'Le service de paiement ne répond pas, réessayez.'); }
     const json = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-    if (!res.ok) {
-      const code = typeof json.code === 'string' ? json.code : `http_${res.status}`;
-      throw new AppError(res.status === 429 ? 503 : 502, 'payment_provider_error', `Paiement refusé par le service (${code}).`);
+    const err = (json.error && typeof json.error === 'object' ? json.error : {}) as Record<string, unknown>;
+    if (!res.ok || json.success === false) {
+      const code = typeof err.code === 'string' ? err.code : typeof json.code === 'string' ? json.code : `http_${res.status}`;
+      const msg = typeof err.message === 'string' ? err.message : '';
+      throw new AppError(res.status === 429 ? 503 : 502, 'payment_provider_error', `Paiement refusé par le service (${code}${msg ? ` : ${msg}` : ''}).`);
     }
-    return json as T;
+    // Les réponses réelles sont enveloppées dans { success, data } ; on accepte aussi un corps brut.
+    const data = json.success === true && json.data && typeof json.data === 'object' ? json.data : json;
+    return data as T;
   }
 
   createCheckout(i: CheckoutInput) {

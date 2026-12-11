@@ -162,7 +162,6 @@ export class CommerceService {
   async placeOrder(user: UserRow, items: OrderItemInput[], ship: ShippingInput) {
     if (items.length === 0) throw new AppError(400, 'empty_cart', 'Votre panier est vide.');
     const method = ship.paymentMethod ?? 'cod';
-    if (method === 'mobile_money' && (!ship.paymentProvider || !ship.paymentPhone)) throw new AppError(400, 'payment_required', 'Indiquez l’opérateur et le numéro Mobile Money.');
     const merged = new Map<number, OrderItemInput>();
     for (const i of items) {
       const prev = merged.get(i.id);
@@ -188,7 +187,7 @@ export class CommerceService {
       const num = await t.query<{ n: string }>("SELECT nextval('order_number_seq') AS n");
       const number = `STM-${num[0]!.n}`;
       await t.query('INSERT INTO orders(id,number,user_id,subtotal_usd,shipping_phone,shipping_city,shipping_address,payment_method,payment_provider,payment_phone) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::varchar,$10::varchar)',
-        [orderId, number, user.id, subtotal.toFixed(2), ship.shippingPhone, ship.shippingCity, ship.shippingAddress, method, method === 'mobile_money' ? ship.paymentProvider! : null, method === 'mobile_money' ? ship.paymentPhone! : null]);
+        [orderId, number, user.id, subtotal.toFixed(2), ship.shippingPhone, ship.shippingCity, ship.shippingAddress, method, method === 'mobile_money' ? (ship.paymentProvider ?? 'Mobile Money') : null, method === 'mobile_money' ? (ship.paymentPhone ?? null) : null]);
       for (const { p, i, unit } of lines) {
         const bps = p.shop_official ? 0 : (bpsByPlan.get(p.shop_plan) ?? 500);
         await t.query('INSERT INTO order_items(id,order_id,product_id,shop_id,name,unit_price_usd,quantity,color,size,image,commission_bps) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
@@ -212,7 +211,7 @@ export class CommerceService {
     return orders.map((o) => {
       const its = items.filter((i) => i.order_id === o.id);
       return {
-        id: o.id, number: o.number, status: o.status, subtotalUsd: Number(o.subtotal_usd), city: o.shipping_city, address: o.shipping_address, createdAt: o.created_at, payment: o.payment_method === 'mobile_money' ? `Mobile Money (${o.payment_provider})` : 'Paiement à la livraison', paymentStatus: o.payment_method === 'mobile_money' ? o.payment_status : 'cod',
+        id: o.id, number: o.number, status: o.status, subtotalUsd: Number(o.subtotal_usd), city: o.shipping_city, address: o.shipping_address, createdAt: o.created_at, payment: o.payment_method === 'mobile_money' ? (o.payment_provider && o.payment_provider !== 'Mobile Money' ? `Mobile Money (${o.payment_provider})` : 'Mobile Money') : 'Paiement à la livraison', paymentStatus: o.payment_method === 'mobile_money' ? o.payment_status : 'cod',
         canCancel: its.some((i) => i.status === 'pending'), canConfirmReceipt: its.some((i) => i.status === 'shipped'),
         items: its.map((i) => ({ productId: Number(i.product_id), name: i.name, unitPriceUsd: Number(i.unit_price_usd), quantity: i.quantity, color: i.color, size: i.size, image: i.image, status: i.status, shop: i.shop })),
       };
@@ -475,7 +474,7 @@ export class CommerceService {
         WHERE i.shop_id = $1 ORDER BY o.created_at DESC LIMIT 300`, [s.id]);
     const out = new Map<string, { number: string; status: string; createdAt: Date; customer: string; city: string; address: string; phone: string; payment: string; totalUsd: number; commissionUsd: number; items: { name: string; quantity: number; unitPriceUsd: number; color: string; size: string }[] }>();
     for (const r of rows) {
-      const o = out.get(r.number) ?? { number: r.number, status: r.status, createdAt: r.created_at, customer: `${r.first_name} ${r.last_name}`, city: r.shipping_city, address: r.shipping_address, phone: r.shipping_phone, payment: r.payment_method === 'mobile_money' ? `Mobile Money ${r.payment_provider} (${r.payment_phone})` : 'Paiement à la livraison', totalUsd: 0, commissionUsd: 0, items: [] };
+      const o = out.get(r.number) ?? { number: r.number, status: r.status, createdAt: r.created_at, customer: `${r.first_name} ${r.last_name}`, city: r.shipping_city, address: r.shipping_address, phone: r.shipping_phone, payment: r.payment_method === 'mobile_money' ? `Mobile Money${r.payment_provider && r.payment_provider !== 'Mobile Money' ? ` ${r.payment_provider}` : ''}${r.payment_phone ? ` (${r.payment_phone})` : ''}` : 'Paiement à la livraison', totalUsd: 0, commissionUsd: 0, items: [] };
       const line = Number(r.unit_price_usd) * r.quantity;
       o.items.push({ name: r.name, quantity: r.quantity, unitPriceUsd: Number(r.unit_price_usd), color: r.color, size: r.size });
       o.totalUsd += line;

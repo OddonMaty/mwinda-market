@@ -16,7 +16,7 @@ export function useCountries(): Country[] {
     if (cache) return;
     pending ??= fetch('/api/v1/countries').then((r) => r.json()).then((d: { countries?: Country[] }) => (cache = d.countries ?? [])).catch(() => (pending = null, []));
     let live = true;
-    void pending.then((c) => { if (live && c.length) setList(c); });
+    void pending.then((c) => { if (live && c?.length) setList(c); });
     return () => { live = false; };
   }, []);
   return list;
@@ -40,7 +40,7 @@ export function GeoFields({ defaultCountry = 'CD', label = true }: { defaultCoun
       <div className="form-group">
         {label && <label>Ville</label>}
         <select name="city" key={code} defaultValue="">
-          <option value="">{current?.cities.length ? 'Autre ville' : 'Ville non listée'}</option>
+          <option value="">{current?.cities?.length ? 'Autre ville' : 'Ville non listée'}</option>
           {current?.cities.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
         </select>
       </div>

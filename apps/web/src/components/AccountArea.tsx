@@ -38,12 +38,12 @@ export function AccountArea() {
   useEffect(() => {
     if (!user) return;
     let live = true;
-    const load = async () => { const r = await api<{ conversations: Conv[] }>('/conversations?as=buyer'); if (live && r.ok) setConvs(r.data.conversations); };
+    const load = async () => { const r = await api<{ conversations: Conv[] }>('/conversations?as=buyer'); if (live && r.ok) setConvs(r.data.conversations ?? []); };
     void load();
     const t = setInterval(() => { if (!document.hidden) void load(); }, 15000);
     return () => { live = false; clearInterval(t); };
   }, [user]);
-  const loadOrders = useCallback(() => api<{ orders: OrderRow[] }>('/orders').then((r) => setOrders(r.ok ? r.data.orders : [])), []);
+  const loadOrders = useCallback(() => api<{ orders: OrderRow[] }>('/orders').then((r) => setOrders(r.ok ? (r.data.orders ?? []) : [])), []);
   async function payNow(number: string) {
     const r = await api<{ checkoutUrl: string }>(`/orders/${number}/pay`, { method: 'POST' });
     if (!r.ok) return notify(r.data.message ?? errorMessage(r.data.code));
@@ -81,7 +81,7 @@ export function AccountArea() {
   }, []);
   const loadAddresses = useCallback(async () => {
     const r = await api<{ addresses: Address[] }>('/me/addresses');
-    if (r.ok) setAddresses(r.data.addresses);
+    if (r.ok) setAddresses(r.data.addresses ?? []);
   }, []);
   useEffect(() => {
     if (!user) return;
@@ -215,7 +215,7 @@ export function AccountArea() {
     <DashboardShell space="Mon compte" subtitle={contact} groups={groups} active={tab} onSelect={(k) => setTab(k as Tab)} hideTabs user={{ name: fullName, email: contact, avatarUrl: user.avatarUrl }}
       topRight={<>
         <button type="button" aria-label="Notifications" onClick={() => setTab('notifications')} className="relative inline-flex size-9 items-center justify-center rounded-lg border"><Bell className="size-4" />{unread > 0 && <span className="absolute -right-1 -top-1 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-semibold leading-none text-primary-foreground">{unread}</span>}</button>
-        {user.roles.length > 0 && <Button asChild variant="outline" size="sm"><a href="/admin"><ShieldCheck /><span className="hidden sm:inline">Administration</span></a></Button>}
+        {(user.roles?.length ?? 0) > 0 && <Button asChild variant="outline" size="sm"><a href="/admin"><ShieldCheck /><span className="hidden sm:inline">Administration</span></a></Button>}
         <Button asChild variant="outline" size="sm"><Link href="/vendeur"><Store /><span className="hidden sm:inline">Espace boutique</span></Link></Button>
         <Button variant="ghost" size="sm" onClick={() => void logout()}><LogOut /><span className="hidden sm:inline">Déconnexion</span></Button>
       </>}>

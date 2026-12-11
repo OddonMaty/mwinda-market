@@ -23,7 +23,7 @@ const fakeFetch = (async (url: string, init: RequestInit = {}) => {
   const u = String(url);
   const body = init.body ? JSON.parse(String(init.body)) as Record<string, unknown> : null;
   calls.push({ method: String(init.method), url: u, auth: (init.headers as Record<string, string>).authorization ?? null, body });
-  const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'content-type': 'application/json' } });
+  const json = (o: unknown, status = 200) => new Response(JSON.stringify(status < 400 ? { success: true, data: o, code: status } : { success: false, error: { message: 'introuvable', code: 'not_found' }, code: status }), { status, headers: { 'content-type': 'application/json' } });
   if (u.endsWith('/checkout-sessions/') && init.method === 'POST') {
     const id = `sess-${sessions.size + 1}`;
     sessions.set(id, { status: 'PENDING', amount: String(body!.amount), currency: String(body!.currency), txStatus: null, reqAmount: String(body!.amount) });

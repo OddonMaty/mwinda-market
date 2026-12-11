@@ -84,8 +84,15 @@ export function commerceRoutes(r: FastifyInstance, { svc, translator, authentica
     const order = await svc.placeOrder(user(req), b.items, b);
     // Mobile Money : page de paiement hébergée. Si elle ne peut pas être créée, la commande existe et se repaie via /orders/:number/pay.
     let checkoutUrl: string | null = null;
-    if (b.paymentMethod === 'mobile_money' && payments?.enabled) checkoutUrl = await payments.startCheckout(order.number, user(req).id).then((x) => x.checkoutUrl, () => null);
-    return reply.code(201).send({ order: { ...order, checkoutUrl } });
+    let paymentError: string | null = null;
+    if (b.paymentMethod === 'mobile_money' && payments?.enabled) {
+      checkoutUrl = await payments.startCheckout(order.number, user(req).id).then((x) => x.checkoutUrl, (e: unknown) => {
+        paymentError = e instanceof Error ? e.message : 'payment_error';
+        req.log.error({ err: e, order: order.number }, `checkout creation failed: ${paymentError}`);
+        return null;
+      });
+    }
+    return reply.code(201).send({ order: { ...order, checkoutUrl, paymentError } });
   });
   r.post('/orders/:number/pay', { ...pre, config: { rateLimit: { max: 10, timeWindow: '1 minute' } } }, async (req) => {
     if (!payments) throw new AppError(503, 'payment_unavailable', 'Le paiement en ligne n’est pas encore disponible.');

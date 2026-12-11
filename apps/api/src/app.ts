@@ -99,7 +99,7 @@ export async function buildApp(config: EnvConfig, deps: AppDeps = {}): Promise<F
         statusCode,
         code,
       },
-      'Request error caught by global error handler'
+      `Request error caught by global error handler: ${error.message}`
     );
 
     return reply.status(statusCode).send({
