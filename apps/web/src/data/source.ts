@@ -83,7 +83,7 @@ export async function getShop(slug: string): Promise<PublicShop | null> {
   }
 }
 
-export interface ShopSummary { name: string; slug: string; description: string | null; official: boolean; certified: boolean; city: string | null; country: string | null; since: string; productCount: number }
+export interface ShopSummary { name: string; slug: string; description: string | null; official: boolean; certified: boolean; city: string | null; country: string | null; since: string; productCount: number; categories?: string[] }
 
 /** Annuaire des boutiques actives (côté serveur, pour la page /boutiques). */
 export async function getShops(): Promise<ShopSummary[]> {

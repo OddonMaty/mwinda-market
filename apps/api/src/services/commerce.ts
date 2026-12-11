@@ -80,14 +80,15 @@ export class CommerceService {
   /** Boutiques actives (officielle, certifiées, puis les plus fournies), filtrées par nom, description ou ville. */
   async listPublicShops(q = '', limit = 60) {
     const like = `%${q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const rows = await this.db.query<{ name: string; slug: string; description: string | null; is_official: boolean; certified: boolean; city: string | null; country_name: string | null; created_at: Date; n: string }>(
+    const rows = await this.db.query<{ name: string; slug: string; description: string | null; is_official: boolean; certified: boolean; city: string | null; country_name: string | null; created_at: Date; n: string; categories: string[] }>(
       `SELECT s.name, s.slug, s.description, s.is_official, (s.is_official OR COALESCE(pl.certified, false)) AS certified, ci.name AS city, co.name AS country_name, s.created_at,
-              (SELECT count(*) FROM products p WHERE p.shop_id = s.id AND p.status = 'active') AS n
+              (SELECT count(*) FROM products p WHERE p.shop_id = s.id AND p.status = 'active') AS n,
+              (SELECT COALESCE(array_agg(x.category), '{}') FROM (SELECT p.category FROM products p WHERE p.shop_id = s.id AND p.status = 'active' GROUP BY p.category ORDER BY count(*) DESC, p.category LIMIT 3) x) AS categories
          FROM shops s LEFT JOIN cities ci ON ci.id = s.city_id LEFT JOIN countries co ON co.code = s.country_code
          LEFT JOIN plans pl ON pl.code = ${EFFECTIVE_PLAN_FOR('s.plan', 's.plan_expires_at')}
         WHERE s.status = 'active' AND ($1 = '%%' OR s.name ILIKE $1 OR s.description ILIKE $1 OR ci.name ILIKE $1 OR co.name ILIKE $1)
         ORDER BY s.is_official DESC, certified DESC, n DESC, s.name LIMIT $2`, [like, Math.min(Math.max(limit, 1), 100)]);
-    return rows.map((r) => ({ name: r.name, slug: r.slug, description: r.description, official: r.is_official, certified: r.certified, city: r.city, country: r.country_name, since: r.created_at, productCount: Number(r.n) }));
+    return rows.map((r) => ({ name: r.name, slug: r.slug, description: r.description, official: r.is_official, certified: r.certified, city: r.city, country: r.country_name, since: r.created_at, productCount: Number(r.n), categories: r.categories ?? [] }));
   }
 
   // ---------- Boutique publique ----------

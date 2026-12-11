@@ -53,6 +53,7 @@ export function ShopsDirectory({ initial, initialQuery = '' }: { initial: ShopSu
                   <span className="shop-info">
                     <b className="shop-name">{s.name}{s.certified && <i className="fas fa-check-circle shop-cert" title={t('Boutique certifiée Mwinda')} />}</b>
                     <small>{[s.city, s.country && countryName(lang, s.country)].filter(Boolean).join(', ') || <T>Afrique</T>}</small>
+                    {!!s.categories?.length && <small className="shop-cats">{s.categories.join(' · ')}</small>}
                     <small className="shop-count">{s.productCount} <T>{s.productCount > 1 ? 'produits' : 'produit'}</T></small>
                   </span>
                   <i className="fas fa-chevron-right shop-go" aria-hidden />
