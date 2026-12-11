@@ -15,8 +15,8 @@ import { NavButton } from './NavButton';
 import { ProductCard, Stars } from './ProductCard';
 
 /** Fiche produit : même structure et mêmes interactions que l'ancien site. */
-export function ProductDetail({ product, related, now }: { product: Product; related: Product[]; now: number }) {
-  const { lang } = useI18n();
+export function ProductDetail({ product, related, fromShop = [], now }: { product: Product; related: Product[]; fromShop?: Product[]; now: number }) {
+  const { lang, t } = useI18n();
   const [color, setColor] = useState(product.colors[0] ?? '');
   const [size, setSize] = useState(product.sizes[0] ?? '');
   const [qty, setQty] = useState(1);
@@ -171,12 +171,22 @@ export function ProductDetail({ product, related, now }: { product: Product; rel
         </div>
       </div>
 
-      <section className="related-products">
-        <h2>Produits similaires</h2>
-        <div className="products-grid">
-          {related.map((p) => <ProductCard key={p.id} product={p} now={now} />)}
-        </div>
-      </section>
+      {related.length > 0 && (
+        <section className="related-products">
+          <h2>Produits similaires</h2>
+          <div className="products-grid">
+            {related.map((p) => <ProductCard key={p.id} product={p} now={now} />)}
+          </div>
+        </section>
+      )}
+      {fromShop.length > 0 && (
+        <section className="related-products">
+          <h2>{product.shopName ? t('Autres produits de {0}', product.shopName) : 'Autres produits du vendeur'}</h2>
+          <div className="products-grid">
+            {fromShop.map((p) => <ProductCard key={p.id} product={p} now={now} />)}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

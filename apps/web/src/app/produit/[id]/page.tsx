@@ -32,7 +32,14 @@ export default async function ProductPage({ params }: { params: Params }) {
   const products = await getProducts();
   const product = products.find((p) => p.id === Number(id));
   if (!product) notFound();
-  const related = products.filter((p) => p.id !== product.id).slice(0, 4);
+  const score = (p: typeof product) =>
+    (p.category === product.category ? 6 : 0) + (p.department === product.department ? 3 : 0)
+    + p.tags.filter((t) => product.tags.includes(t)).length + (p.shopSlug && p.shopSlug === product.shopSlug ? 1 : 0)
+    + (1 - Math.min(1, Math.abs(p.price - product.price) / Math.max(product.price, 1))) + (p.inStock ? 0.5 : -5);
+  const others = products.filter((p) => p.id !== product.id);
+  const related = others.filter((p) => p.department === product.department || p.category === product.category).sort((a, b) => score(b) - score(a) || b.rating - a.rating).slice(0, 4);
+  const relatedIds = new Set(related.map((p) => p.id));
+  const fromShop = product.shopSlug ? others.filter((p) => p.shopSlug === product.shopSlug && !relatedIds.has(p.id) && p.inStock).slice(0, 4) : [];
   const images = [product.image, ...(product.images ?? [])].filter(Boolean).map((i) => abs(productImageUrl(i, 1200, 1200)));
   const ld = {
     '@context': 'https://schema.org', '@type': 'Product',
@@ -56,7 +63,7 @@ export default async function ProductPage({ params }: { params: Params }) {
       <JsonLd data={ld} />
       <JsonLd data={crumbs} />
       <Header active="collection" />
-      <ProductDetail product={product} related={related} now={Date.now()} />
+      <ProductDetail product={product} related={related} fromShop={fromShop} now={Date.now()} />
       <Footer />
     </>
   );

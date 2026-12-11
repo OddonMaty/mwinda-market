@@ -585,3 +585,10 @@
 .shop-cat-chips button.active { background: var(--primary, #e98a2b); border-color: var(--primary, #e98a2b); color: #fff; }
 .shop-cat-chips button.active small { color: rgba(255,255,255,.85); }
 .shop-info .shop-cats { color: #555; }
+
+/* Filtres du catalogue */
+.color-chip { border: 1px solid var(--border, #e5e7eb); background: #fff; border-radius: 999px; padding: .25rem .7rem; font-size: .8rem; cursor: pointer; }
+.color-chip small { color: #888; }
+.color-chip.active { background: var(--primary, #e98a2b); border-color: var(--primary, #e98a2b); color: #fff; }
+.color-chip.active small { color: rgba(255,255,255,.85); }
+.filter-reset { display: block; margin: .25rem 0 1rem; }
