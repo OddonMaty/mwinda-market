@@ -536,3 +536,12 @@
 }
 @media (max-width: 360px) { .auth-row, .auth-geo { grid-template-columns: 1fr; gap: 0; } }
 @keyframes authUp { from { transform: translateY(40px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+
+/* Prix : dollar en évidence, équivalent en francs sur sa propre ligne, ancien prix barré à part */
+.product-price { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .55rem; row-gap: .1rem; }
+.product-price .current-price { display: flex; flex-direction: column; gap: .1rem; line-height: 1.15; }
+.product-price .current-price .price-local { display: block; font-size: .78rem; font-weight: 500; color: var(--text-muted, #6b7280); }
+.product-price .original-price { text-decoration: line-through; opacity: .7; font-size: .85rem; font-weight: 400; }
+.product-price .original-price .price-local { display: none; }
+.product-container .product-price .current-price .price-local { font-size: .95rem; }
+.product-container .product-price .original-price { font-size: 1.05rem; }
