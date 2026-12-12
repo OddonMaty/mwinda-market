@@ -15,7 +15,7 @@ export default function FaqPage() {
           <h1>Questions fréquentes</h1>
           <p>
             Retrouvez les réponses aux questions les plus courantes. Vous avez encore besoin
-            d&apos;aide ? Notre équipe support est disponible 7j/7.
+            d&apos;aide ? Notre équipe support est disponible du lundi au samedi, de 8h à 19h.
           </p>
         </div>
         <FaqList faqs={faqs} />
